@@ -58,6 +58,7 @@ Rails.application.routes.draw do
   # App
   #############################################
   resources :apps do
+    resource :package_migration, only: %i[show create destroy]
     member do
       get :new_owner
       put :update_owner

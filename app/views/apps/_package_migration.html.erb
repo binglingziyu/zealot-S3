@@ -1,0 +1,39 @@
+<turbo-frame id="package_migration" target="_top">
+  <% if (target = migration.destination) %>
+    <% total = migration.remaining.count %>
+    <% if total.positive? %>
+      <% counts = migration.tasks.group(:state).count %>
+      <% active = counts.values_at('pending', 'copying').compact.sum %>
+      <% failed = counts.fetch('failed', 0) %>
+      <% buckets = migration.remaining.joins(:storage_profile).distinct.pluck('storage_profiles.bucket') %>
+      <section class="card mb-3"><div class="card-body">
+        <h5>安装包迁移</h5>
+        <p><%= buckets.join('、') %> → <%= target.bucket %>（<%= target.name %>）</p>
+        <p role="status">剩余 <%= total %> 个安装包。校验通过后逐个切换下载地址，旧文件将保留。</p>
+        <% if active.positive? %>
+          <p>后台迁移中，可以关闭窗口。排队 <%= counts.fetch('pending', 0) %> 个，复制中 <%= counts.fetch('copying', 0) %> 个。</p>
+          <%= link_to '刷新进度', app_package_migration_path(migration.app),
+            data: { controller: 'package-migration', turbo_frame: 'package_migration' }, class: 'btn btn-outline-secondary' %>
+        <% end %>
+        <% if failed.positive? %>
+          <p class="text-danger"><%= failed %> 个迁移失败，仍可从原存储下载。请检查存储权限和网络后重试。</p>
+        <% end %>
+        <% if active.zero? %>
+          <%= button_to failed.positive? ? '重试安装包迁移' : '迁移安装包', app_package_migration_path(migration.app),
+            params: { destination_id: target.id }, class: 'btn btn-primary' %>
+        <% end %>
+      </div></section>
+    <% elsif migration.copies.exists? %>
+      <% old = StoredObject.where(id: migration.copies.select(:source_object_id)) %>
+      <% label = "确认删除旧桶中的 #{old.count} 个安装包？仅清理本应用已迁移的旧副本，保护期结束后永久删除。" %>
+      <section class="card mb-3"><div class="card-body">
+        <h5>安装包迁移完成</h5>
+        <p>当前存储：<%= target.bucket %>。旧桶 <%= old.joins(:storage_profile).distinct.pluck('storage_profiles.bucket').join('、') %> 中保留了 <%= old.count %> 个旧副本。</p>
+        <p>不操作将继续保留。确认后进入 <%= StoredObject.retention_days %> 天删除保护期，仅清理这些安装包。</p>
+        <%= button_to '迁移完成，是否删除旧桶文件？', app_package_migration_path(migration.app),
+          method: :delete, params: { destination_id: target.id, snapshot: migration.snapshot },
+          form: { data: { turbo_confirm: label } }, class: 'btn btn-outline-danger' %>
+      </div></section>
+    <% end %>
+  <% end %>
+</turbo-frame>

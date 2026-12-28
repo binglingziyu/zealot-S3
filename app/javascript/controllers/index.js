@@ -25,3 +25,6 @@ import "./admin"
 
 import DirectUploadController from "./direct_upload_controller"
 application.register("direct-upload", DirectUploadController)
+
+import PackageMigrationController from "./package_migration_controller"
+application.register("package-migration", PackageMigrationController)

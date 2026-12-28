@@ -19,6 +19,9 @@
         class: 'btn-outline-secondary', title: t('apps.show.destroy_app'), \
         data: { toggle: :tooltip, turbo_method: :delete, turbo_confirm: "#{t('apps.messages.confirm.delete_app', name: @app.name)}" }
 
+- if current_user&.admin? && !@app.archived?
+  == render 'apps/package_migration', migration: Storage::PackageMigration.new(@app)
+
 ruby:
   app_scheme_count = @app.schemes.count
 

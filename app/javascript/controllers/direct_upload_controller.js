@@ -118,7 +118,7 @@ export default class extends Controller {
         throw new Error(`解析失败：${session.error}`)
       }
       if (["cancelled", "expired"].includes(session.state)) throw new Error(`上传状态：${session.state}`)
-      this.statusTarget.textContent = "上传完成，服务器正在校验和解析…"
+      this.statusTarget.textContent = "解包中，可以关闭窗口"
       await new Promise(resolve => setTimeout(resolve, 2000))
       if (!this.stopped) session = await this.api(`/${session.id}`)
     }

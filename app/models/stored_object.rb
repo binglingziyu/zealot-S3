@@ -15,8 +15,11 @@ class StoredObject < ApplicationRecord
 
   def retire!
     return if state_deleted? || state_purged?
-    days = [Integer(ENV.fetch('ZEALOT_OBJECT_RETENTION_DAYS', '37')), Integer(ENV.fetch('ZEALOT_DATABASE_RETENTION_DAYS', '30')) + 7].max
-    update!(state: 'deleted', deleted_at: Time.current, purge_after: days.days.from_now)
+    update!(state: 'deleted', deleted_at: Time.current, purge_after: self.class.retention_days.days.from_now)
+  end
+
+  def self.retention_days
+    [Integer(ENV.fetch('ZEALOT_OBJECT_RETENTION_DAYS', '37')), Integer(ENV.fetch('ZEALOT_DATABASE_RETENTION_DAYS', '30')) + 7].max
   end
 
   def signed_url(filename: self.filename)

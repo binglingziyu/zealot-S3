@@ -2,7 +2,7 @@
 
 module Storage
   class ObjectMover
-    def self.start!(source_id:, target_profile_id:, actor:)
+    def self.start!(source_id:, target_profile_id:, actor:, app_managed: false)
       authorize!(actor)
       ObjectMigration.transaction do
         source = StoredObject.lock.find(source_id)
@@ -11,11 +11,15 @@ module Storage
         # Repeated operator requests reuse the same pending/completed task.
         existing = ObjectMigration.where(source_object: source,
           target_object_id: StoredObject.where(storage_profile: target_profile).select(:id)).where.not(state: 'cancelled').first
-        return existing if existing
+        if existing
+          raise ArgumentError, 'Conflicting migration mode' if existing.app_managed? != app_managed
+          return existing
+        end
+        raise ArgumentError if app_managed && source.kind != 'package'
         eligible_source!(source)
         target = StoredObject.create!(storage_profile: target_profile, app: source.app, kind: source.kind,
           filename: source.filename, key: target_profile.key("objects/#{SecureRandom.uuid}#{File.extname(source.filename)}"))
-        migration = ObjectMigration.create!(source_object: source, target_object: target, user: actor)
+        migration = ObjectMigration.create!(source_object: source, target_object: target, user: actor, app_managed: app_managed)
         AuditEvent.record!(user: actor, action: 'storage.migration.created', subject: migration)
         migration
       end
@@ -104,11 +108,23 @@ module Storage
         @source.lock!
         @target.lock!
         self.class.eligible_source!(@source)
+        if @migration.app_managed?
+          app = @source.app.reload
+          if app.archived? || app.effective_storage_profile.id != @target.storage_profile_id ||
+              !Release.where(channel_id: app.channel_ids, package_object_id: @source.id).exists?
+            raise ArgumentError, 'Application storage or package changed during migration'
+          end
+        end
         @target.update!(state: 'ready', byte_size: size, sha256: digest, deleted_at: nil, purge_after: nil)
         Release.where(package_object_id: @source.id).update_all(package_object_id: @target.id)
         Release.where(icon_object_id: @source.id).update_all(icon_object_id: @target.id)
         DebugFile.where(stored_object_id: @source.id).update_all(stored_object_id: @target.id)
-        @source.retire!
+        if @migration.app_managed?
+          # Keep the old bytes indefinitely until an administrator confirms cleanup.
+          @source.update!(state: 'deleted', deleted_at: Time.current, purge_after: nil, sha256: digest)
+        else
+          @source.retire!
+        end
         @migration.update!(state: 'complete', error_class: nil)
         AuditEvent.record!(user: @migration.user, action: 'storage.migration.completed', subject: @migration,
           details: { source_object_id: @source.id, target_object_id: @target.id })
