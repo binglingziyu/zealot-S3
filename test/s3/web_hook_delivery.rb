@@ -61,6 +61,10 @@ class DeliveryTest < MultipartTest
     assert_equal '1.0', requests.first[0]['release_version']
     assert_equal delivery.id, requests.first[1]['Idempotency-Key']
     assert_equal 1, delivery.attempts
+
+    @hook.update!(body: '{"event":"{{event}}","version":"{{release_version}}"}')
+    custom = AppWebHookJob.new.render_payload(event: 'download_events', web_hook: @hook, release: release, user: @user)
+    assert_equal({ 'event' => 'download_events', 'version' => '1.0' }, JSON.parse(custom))
   end
 
   def test_delivery_uncertainty_manual_retry_csrf_revocation_and_restore

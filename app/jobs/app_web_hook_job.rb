@@ -21,66 +21,35 @@ class AppWebHookJob < ApplicationJob
     @channel = release.channel
     @release = release
     @user = user
-    message_body
+    WebHookService::PayloadBuilder.build(@web_hook.body, build_context)
   end
 
   private
 
-  def message_body
-    build(@web_hook.body.presence || default_body)
-  end
-
-  def build(body)
-    ApplicationController.render inline: body,
-                                 type: :jb,
-                                 assigns: {
-                                   event: @event,
-                                   username: @user.username,
-                                   email: @user.email,
-                                   title: title,
-                                   name: @release.name,
-                                   app_name: @release.app_name,
-                                   device_type: @channel.device_type,
-                                   release_version: @release.release_version,
-                                   build_version: @release.build_version,
-                                   bundle_id: @release.bundle_id,
-                                   changelog: @release.text_changelog,
-                                   file_size: @release.file_size,
-                                   release_url: @release.release_url,
-                                   install_url: @release.install_url,
-                                   icon_url: @release.icon_url,
-                                   qrcode_url: @release.qrcode_url,
-                                   uploaded_at: @release.created_at,
-                                   ci_url: @release.ci_url,
-                                   branch: @release.branch,
-                                   source: @release.source,
-                                   release_type: @release.release_type
-                                 }
-  end
-
-  def default_body
-    '{
+  def build_context
+    {
       event: @event,
-      username: @username,
-      email: @email,
-      title: @title,
-      name: @app_name,
-      app_name: @app_name,
-      device_type: @device_type,
-      release_version: @release_version,
-      build_version: @build_version,
-      size: @file_size,
-      changelog: @changelog,
-      release_url: @release_url,
-      install_url: @install_url,
-      icon_url: @icon_url,
-      qrcode_url: @qrcode_url,
-      uploaded_at: @uploaded_at,
-      ci_url: @ci_url,
-      branch: @branch,
-      source: @source,
-      release_type: @release_type
-    }'
+      username: @user&.username || 'guest',
+      email: @user&.email,
+      title: title,
+      name: @release.name,
+      app_name: @release.app_name,
+      device_type: @channel&.device_type,
+      release_version: @release.release_version,
+      build_version: @release.build_version,
+      bundle_id: @release.bundle_id,
+      file_size: @release.file_size,
+      changelog: @release.text_changelog,
+      release_url: @release.release_url,
+      install_url: @release.install_url,
+      icon_url: @release.icon_url,
+      qrcode_url: @release.qrcode_url,
+      uploaded_at: @release.created_at,
+      ci_url: @release.ci_url,
+      branch: @release.branch,
+      source: @release.source,
+      release_type: @release.release_type
+    }
   end
 
   def title
@@ -94,19 +63,5 @@ class AppWebHookJob < ApplicationJob
     else
       t('teardowns.messages.unknown_events', name: @release.app_name, event: @event)
     end
-  end
-
-  def log_message(message)
-    "[Channel] #{@channel.id} #{message}"
-  end
-
-  def build_example_release
-    @channel.releases.build(
-      name: 'Example App',
-      bundle_id: 'im.ews.zealot.example.app',
-      release_version: '1.0.0',
-      build_version: '5',
-      git_commit: '31dbb8497b81e103ecadcab0ca724c3fd87b3ab9'
-    )
   end
 end

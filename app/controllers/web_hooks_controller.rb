@@ -8,8 +8,7 @@ class WebHooksController < ApplicationController
   before_action :set_web_hook, except: [:create]
 
   def create
-    # Legacy custom bodies are executable Ruby (JB), so only platform admins
-    # may supply one. Application admins use the standard event payload.
+    # Reserve custom templates for platform admins.
     raise Pundit::NotAuthorizedError if !current_user.admin? && params.dig(:web_hook, :body).present?
     @web_hook = WebHook.new(web_hook_params)
     @web_hook.channel_id = @channel.id
