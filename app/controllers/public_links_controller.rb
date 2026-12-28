@@ -43,7 +43,7 @@ class PublicLinksController < ApplicationController
 
     @release.channel.perform_web_hook('download_events', current_user&.id, release: @release)
     if @release.file.remote_storage?
-      return redirect_to @release.file.signed_download_url(filename: @release.download_filename), allow_other_host: true
+      return redirect_to PackageDownload.url(@release, self), allow_other_host: true
     end
 
     response.headers['Content-Length'] = @release.file.size
@@ -54,7 +54,7 @@ class PublicLinksController < ApplicationController
     return head :not_found unless @release.platform == 'iOS' && @release.file.stored_file_exists?
 
     @package_url = if @release.file.remote_storage?
-      @release.file.signed_download_url(filename: @release.download_filename)
+      PackageDownload.url(@release, self)
     else
       ticket = params[:ticket].presence || Access::UnifiedInstall.ticket(@target, @release, current_user)
       public_install_download_url(@link.path, @release.id, ticket: ticket)

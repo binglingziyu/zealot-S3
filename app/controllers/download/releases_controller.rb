@@ -19,7 +19,7 @@ class Download::ReleasesController < ApplicationController
 
     if @release.file.remote_storage?
       response.headers['Cache-Control'] = 'private, no-store'
-      return redirect_to @release.file.signed_download_url(filename: @release.download_filename), allow_other_host: true
+      return redirect_to PackageDownload.url(@release, self), allow_other_host: true
     end
 
     headers['Content-Length'] = @release.file.size

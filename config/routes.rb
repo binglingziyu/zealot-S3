@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 Rails.application.routes.draw do
+  get 'package_stream/:stored_id', to: 'package_streams#show', as: :package_stream
   resources :upload_sessions, only: %i[create show destroy] do
     member do
       get :parts

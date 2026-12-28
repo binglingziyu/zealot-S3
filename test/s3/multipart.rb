@@ -120,7 +120,25 @@ class MultipartTest < Minitest::Test
     ProcessUploadJob.perform_now(session.id)
     assert_equal before, Release.where(channel: @channel).count
 
-
+    @profile.update_column(:public_download_origin, 'https://test.oss-cn-hangzhou.aliyuncs.com')
+    browser = ActionDispatch::Integration::Session.new(Rails.application)
+    browser.host! ENV.fetch('ZEALOT_DOMAIN')
+    browser.https!
+    routes = Rails.application.routes.url_helpers
+    url = PackageDownload.url(release.reload, routes)
+    assert_includes url, '/package_stream/'
+    browser.get url
+    assert_equal 200, browser.response.status
+    assert_equal bytes, browser.response.body.b
+    browser.get url, headers: { 'Range' => 'bytes=2-8' }
+    assert_equal 206, browser.response.status
+    assert_equal bytes.byteslice(2, 7), browser.response.body.b
+    browser.get url, headers: { 'Range' => "bytes=#{bytes.size}-" }
+    assert_equal 416, browser.response.status
+    browser.get url.sub("/#{object_id}?", "/0?")
+    assert_equal 403, browser.response.status
+    browser.get URI(url).path
+    assert_equal 403, browser.response.status
   end
 
   def test_ipa_upload_and_manifest_ticket_use_bound_storage

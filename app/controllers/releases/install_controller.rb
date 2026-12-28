@@ -17,7 +17,7 @@ class Releases::InstallController < ApplicationController
       return render_not_found_entity_response unless @release.file.stored_file_exists?
 
       response.headers['Cache-Control'] = 'private, no-store'
-      @package_url = @release.file.signed_download_url(filename: @release.download_filename)
+      @package_url = PackageDownload.url(@release, self)
     else
       @package_url = @release.download_url
     end

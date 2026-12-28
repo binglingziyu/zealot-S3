@@ -7,5 +7,5 @@ Rails.application.config.filter_parameters += %i[
 
 Rails.application.config.filter_parameters += %i[
   credentials credentials_ciphertext secret_access_key access_key_id session_token
-  multipart_upload_id signature signed_url
+  multipart_upload_id signature signed_url ticket
 ]
