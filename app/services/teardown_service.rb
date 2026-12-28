@@ -11,21 +11,24 @@ class TeardownService
     @organization = organization
   end
 
-  def call
+  # Direct uploads already own a parsed archive. Only clean up parsers created here.
+  def call(parser: nil)
+    return process(parser) if parser
+
     file_type = AppInfo.file_type(file)
     return if file_type == AppInfo::Format::UNKNOWN
 
-    process
+    process(nil)
   end
 
   private
 
-  def process
+  def process(existing_parser)
     checksum = checksum(file)
     metadata = find_or_initialize_metadata(checksum)
     return metadata if metadata.persisted?
 
-    parser = AppInfo.parse(file)
+    parser = existing_parser || AppInfo.parse(file)
     if parser.format == AppInfo::Format::MOBILEPROVISION
       metadata.name = parser.app_name
       metadata.platform = :mobileprovision
@@ -53,7 +56,7 @@ class TeardownService
     metadata.save!
     metadata
   ensure
-    parser&.clear! if parser&.respond_to?(:clear!)
+    parser.clear! if !existing_parser && parser.respond_to?(:clear!)
   end
 
   def find_or_initialize_metadata(checksum)
