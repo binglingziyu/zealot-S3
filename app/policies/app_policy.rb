@@ -2,6 +2,8 @@
 
 class AppPolicy < AppResourcePolicy
   def create?
+    return false if user&.service_account?
+    return new? if record == App
     user&.admin? || (user && record.group_id && GroupMembership.where(user: user, group_id: record.group_id, role: 'admin').exists?)
   end
   def new?
@@ -9,7 +11,7 @@ class AppPolicy < AppResourcePolicy
   end
 
   def creatable_groups
-    return Group.none unless user
+    return Group.none if !user || user.service_account?
     return Group.all if user.admin?
 
     Group.where(id: GroupMembership.where(user: user, role: 'admin').select(:group_id))

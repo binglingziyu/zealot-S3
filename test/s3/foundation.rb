@@ -62,9 +62,32 @@ class FoundationTest < Minitest::Test
     assert_empty Access::AppAccess.scope(nil)
   end
 
+  def test_group_tokens_honor_scope_and_stay_revoked_after_regrant
+    actor = user
+    team = group
+    app(group: team)
+    grant = GroupMembership.create!(group: team, user: actor, role: 'developer')
+    token, raw = PersonalAccessToken.issue!(user: actor, name: @tag, scopes: ['api:read'])
+    browser = ActionDispatch::Integration::Session.new(Rails.application)
+    browser.host! ENV.fetch('ZEALOT_DOMAIN')
+    browser.https!
+    headers = { 'Authorization' => "Bearer #{raw}" }
+    browser.get('/api/apps', headers: headers)
+    assert_equal 200, browser.response.status
+    browser.post('/api/upload_sessions', headers: headers)
+    assert_equal 403, browser.response.status
+    grant.update!(role: 'viewer')
+    assert token.reload.revoked?
+    grant.update!(role: 'developer')
+    browser.get('/api/apps', headers: headers)
+    assert_equal 401, browser.response.status
+  end
+
   def test_global_developer_is_not_a_platform_administrator
     a = app
-    developer = user('developer')
+    developer = user
+    # 7.1 keeps legacy role rows but disallows assigning this role.
+    developer.update_column(:role, User.roles.fetch('developer'))
     refute Access::AppAccess.allowed?(developer, a)
     assert Access::AppAccess.allowed?(user('admin'), a, action: :manage)
     assert_raises(KeyError) { Access::AppAccess.scope(developer, action: :misspelled_permission) }

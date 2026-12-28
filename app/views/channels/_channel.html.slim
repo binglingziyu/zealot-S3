@@ -1,31 +1,14 @@
+= turbo_frame_tag channel, class: 'grid gap-4 grid-cols-1 md:grid-cols-12' do
+  div class="md:col-span-8 space-y-6"
+    == render 'mobile_menu', app: app, scheme: scheme, channel: channel
+    == render 'activity', app: app, scheme: scheme, channel: channel, releases: releases
+    == render 'metadata', app: app, scheme: scheme, channel: channel
 
-= turbo_frame_tag :channel, class: 'row channel-workspace', data: { turbo_action: :advance } do
-  .col-12
-    .card.channel-summary
-      = app_icon(@app.recently_release, class: 'app-icon', alt: '')
-      .channel-identity
-        h2 = @app.name
-        p
-          = @channel.scheme.name
-          |  /
-          = channel_platform(@channel)
-      - if current_user&.manage?(app: @app) && !@app.archived
-        = link_to new_channel_release_path(channel), class: 'btn btn-primary', data: { turbo: false } do
-          i.icon.fa-solid.fa-arrow-up-from-bracket aria-hidden="true"
-          = t('channels.show.upload_release')
-  .col-md-8
-    == render 'mobile_menu'
-    == render 'activity'
-    - if current_user&.manage?(app: @app)
-      == render 'web_hooks'
+    - if policy(app).edit?
+      == render 'web_hooks', channel: channel
 
-  .col-md-4
-    == render 'schemes'
-    == render 'channels'
-    == render 'versions'
-    == render 'metadata'
-
-    - if user_signed_in_or_guest_mode?
-      = link_to app_path(@app), class: 'btn btn-secondary w-100 mt-3', data: { turbo: false } do
-          i.icon.fa-regular.fa-list-alt
-          = t('channels.show.view_app')
+  div class="md:col-span-4 space-y-6"
+    == render 'releases/upload_button', app: app, channel: channel
+    == render 'schemes', app: app, scheme: scheme, channel: channel
+    == render 'channels', app: app, scheme: scheme, channel: channel
+    == render 'versions', channel: channel

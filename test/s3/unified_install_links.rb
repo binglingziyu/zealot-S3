@@ -19,13 +19,17 @@ class UnifiedInstallLinksTest < Minitest::Test
 
   def setup
     Warden.test_mode!
-    ActiveRecord::Base.connection.begin_transaction(joinable: false)
+    # Keep the same test transaction across Rails request executor resets.
+    @pool = ActiveRecord::Base.connection_pool
+    @pool.pin_connection!(true)
+    @pool.lease_connection
     @tag = SecureRandom.hex(5)
     @user = User.create!(username: "links-#{@tag}", email: "links-#{@tag}@test.invalid",
                          password: SecureRandom.hex(20), role: :member, confirmed_at: Time.current)
     @group = Group.create!(name: "Links #{@tag}")
     GroupMembership.create!(user: @user, group: @group, role: :admin)
     @app = App.create!(name: "Sensitive app #{@tag}", group: @group, inherit_group_permissions: true)
+    _, @api_token = PersonalAccessToken.issue!(user: @user, name: 'Integration', scopes: %w[api:read api:write])
     @scheme = @app.schemes.create!(name: 'Beta', install_access: 'public')
     @android = @scheme.channels.create!(name: 'Android', device_type: :android, share_mode: :public)
     @ios = @scheme.channels.create!(name: 'iOS', device_type: :ios, share_mode: :public)
@@ -38,7 +42,7 @@ class UnifiedInstallLinksTest < Minitest::Test
     Warden.test_reset!
     Array(@external_objects).each { |client, bucket, key| client.delete_object(bucket: bucket, key: key) }
     Array(@local_files).each { |path| FileUtils.rm_f(path) }
-    ActiveRecord::Base.connection.rollback_transaction
+    assert @pool.unpin_connection!, "Test transaction ended early"
   end
 
   def path
@@ -287,12 +291,12 @@ class UnifiedInstallLinksTest < Minitest::Test
 
   def test_api_accepts_aliases_and_rejects_conflicts
     @browser.patch("/api/schemes/#{@scheme.id}", params: { install_alias: "api-#{@tag}", android_channel_id: @android.id },
-      headers: { 'Authorization' => "Bearer #{@user.token}" }, as: :json)
+      headers: { 'Authorization' => "Bearer #{@api_token}" }, as: :json)
     assert_equal 200, @browser.response.status, @browser.response.body[0, 500]
     assert_equal "api-#{@tag}", @scheme.reload.install_alias
     assert_equal "/api-#{@tag}", @browser.response.parsed_body['install_path']
     @browser.patch("/api/channels/#{@android.id}", params: { install_alias: "api-#{@tag}" },
-      headers: { 'Authorization' => "Bearer #{@user.token}" }, as: :json)
+      headers: { 'Authorization' => "Bearer #{@api_token}" }, as: :json)
     assert_equal 422, @browser.response.status
   end
 
@@ -357,7 +361,7 @@ class UnifiedInstallLinksTest < Minitest::Test
     refute @scheme.reload.update(install_access: 'password', install_password: '123')
     refute @scheme.reload.update(install_access: 'password', install_password: '密' * 25)
     @scheme.reload
-    headers = { 'Authorization' => "Bearer #{@user.token}" }
+    headers = { 'Authorization' => "Bearer #{@api_token}" }
     @browser.patch("/api/schemes/#{@scheme.id}", params: {
       install_access: 'password', install_password: 'api-entry-password'
     }, headers: headers, as: :json)

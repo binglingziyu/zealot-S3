@@ -8,7 +8,9 @@ class Download::DebugFilesController < ApplicationController
   def show
     return render_not_found_entity_response unless @debug_file.file.stored_file_exists?
 
-    redirect_to filename_download_debug_file_url(@debug_file, @debug_file.download_filename)
+    redirect_to filename_download_debug_file_url(
+      @debug_file.app.organization.slug, @debug_file, @debug_file.download_filename
+    )
   end
 
   def download
@@ -20,6 +22,7 @@ class Download::DebugFilesController < ApplicationController
     end
 
     headers['Content-Length'] = @debug_file.file.size
+    response.headers['X-Accel-Buffering'] = 'no'
     send_file @debug_file.file.path,
               filename: @debug_file.download_filename,
               disposition: 'attachment'

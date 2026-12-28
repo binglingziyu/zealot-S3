@@ -1,0 +1,13 @@
+- content_for :title do
+  = @title
+- content_for :section_title do
+  = @title
+
+.card
+  .card-body
+    - if Zealot::Storage::S3.enabled? && @channels.any?
+      == render 'upload_sessions/form', kind: 'debug', channels: @channels
+    - else
+      - @apps.each do |app|
+        = link_to app.name, new_app_debug_file_path(app), class: 'd-link'
+== render 'help'

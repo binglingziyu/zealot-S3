@@ -9,7 +9,10 @@ class DebugFileEmptyStateTest < Minitest::Test
 
   def setup
     Warden.test_mode!
-    ActiveRecord::Base.connection.begin_transaction(joinable: false)
+    # Keep the same test transaction across Rails request executor resets.
+    @pool = ActiveRecord::Base.connection_pool
+    @pool.pin_connection!(true)
+    @pool.lease_connection
     tag = SecureRandom.hex(6)
     @user = User.create!(username: "debug-#{tag}", email: "debug-#{tag}@test.invalid",
                          password: SecureRandom.hex(20), confirmed_at: Time.current, role: :member)
@@ -23,7 +26,7 @@ class DebugFileEmptyStateTest < Minitest::Test
 
   def teardown
     Warden.test_reset!
-    ActiveRecord::Base.connection.rollback_transaction
+    assert @pool.unpin_connection!, "Test transaction ended early"
   end
 
   def check_empty_state(can_upload:)

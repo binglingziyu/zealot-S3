@@ -10,13 +10,14 @@ class LocalStorageRegressionTest < Minitest::Test
       app = App.create!(name: 'Local storage regression')
       user = User.find_by!(email: ENV.fetch('ZEALOT_ADMIN_EMAIL'))
       app.create_owner(user)
-      channel = app.schemes.create!(name: 'Local').channels.create!(name: 'Linux', device_type: 'linux')
+      pat, token = PersonalAccessToken.issue!(user: user, name: SecureRandom.hex(8), scopes: %w[api:read api:write])
+      channel = app.schemes.create!(name: 'Local').channels.create!(name: 'Linux', share_mode: 'public', device_type: 'linux')
       path = File.join(directory, 'package.zip')
       Zip::File.open(path, create: true) { |zip| zip.get_output_stream('readme') { |f| f.write('local regression') } }
       session = ActionDispatch::Integration::Session.new(Rails.application)
       session.host! ENV.fetch('ZEALOT_DOMAIN')
       session.https!
-      session.post('/api/apps/upload', params: { token: user.token, channel_key: channel.key, file: Rack::Test::UploadedFile.new(path) })
+      session.post('/api/apps/upload', params: { token: token, channel_key: channel.key, file: Rack::Test::UploadedFile.new(path) })
       assert_equal 201, session.response.status
       release = channel.releases.first!
       refute release.file.remote_storage?
@@ -31,6 +32,7 @@ class LocalStorageRegressionTest < Minitest::Test
       app.destroy!
       refute File.exist?(stored_path)
     ensure
+      pat&.destroy!
       app&.destroy! if app&.persisted?
     end
   end

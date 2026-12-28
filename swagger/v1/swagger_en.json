@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Zealot API",
-    "version": "v1.4",
-    "description": "This documentation doesn't provide a way to test our API. In order to facilitate testing, we recommend the following tools:\n\n- [cURL](https://curl.se/) (recommended, command-line)\n- [Bruno](https://www.usebruno.com/)\n- [Postman](https://www.postman.com/downloads/)\n- Your web browser, if you don't need to send headers or a request body\n\nOnce you have a working client, you can test that it works by making a GET request to {host}/api/version:\n\n```json\n{\n  \"version\": \"6.2.1\",\n  \"vcs_ref\": \"effe99c25b79fd55d3e1959ea3af0bcb6b75ba1d\",\n  \"build_date\": \"2024-05-23T06:04:48.989Z\"\n}\n```\n\n## Authentication\n\nThis API only accepts one options for authentication: Personal access tokens.\nAll tokens are tied to a Zealot user and use the `token` query of the request.\n\nExample:\n\n```\nhttps://tryzealot.ews.im/api/users?token={token}\n```\n\n### Personal access tokens\n\nPersonal access tokens (PATs) can be found in from the [user settings](https://zealot.ews.im/docs/user-guide/user_settings).\n"
+    "version": "v1.5",
+    "description": "This documentation doesn't provide a way to test our API. In order to facilitate testing, we recommend the following tools:\n\n- [cURL](https://curl.se/) (recommended, command-line)\n- [Bruno](https://www.usebruno.com/)\n- [Postman](https://www.postman.com/downloads/)\n- Your web browser, if you don't need to send headers or a request body\n\nOnce you have a working client, you can test that it works by making a GET request to {host}/api/version:\n\n```json\n{\n  \"version\": \"6.2.1\",\n  \"vcs_ref\": \"effe99c25b79fd55d3e1959ea3af0bcb6b75ba1d\",\n  \"build_date\": \"2024-05-23T06:04:48.989Z\"\n}\n```\n\n## Authentication\n\nREST API requests use a Personal Access Token created under **Account → Developer**. Select the **REST API** scope when creating the token.\n\nSend the token in the `Authorization` header:\n\n```text\nAuthorization: Bearer {token}\n```\n\nExample:\n\n```text\nGET {host}/api/users/me\nAuthorization: Bearer {token}\n```\n\nThe legacy `token` query parameter is still accepted for compatibility, but the header is recommended.\n\n- Read requests require the `api:read` scope; write requests require `api:write`.\n- Revoked or expired tokens, and tokens belonging to locked users, return `401 Unauthorized`.\n- Tokens without the required scope return `403 Forbidden`.\n- The token can only access resources that its owner is allowed to access.\n\n### Personal access tokens\n\nCreate and manage personal access tokens from **Account → Developer** in the web interface.\n"
   },
   "servers": [
     {
@@ -76,12 +76,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/definitions/AppOptions"
+                "$ref": "#/components/schemas/AppOptions"
               }
             },
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/definitions/AppOptions"
+                "$ref": "#/components/schemas/AppOptions"
               }
             }
           }
@@ -344,7 +344,7 @@
           "content": {
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/definitions/UploadAppOptions"
+                "$ref": "#/components/schemas/UploadAppOptions"
               }
             }
           }
@@ -426,12 +426,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/definitions/AppOptions"
+                "$ref": "#/components/schemas/AppOptions"
               }
             },
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/definitions/AppOptions"
+                "$ref": "#/components/schemas/AppOptions"
               }
             }
           }
@@ -599,12 +599,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/definitions/ChannelOptions"
+                "$ref": "#/components/schemas/ChannelOptions"
               }
             },
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/definitions/ChannelOptions"
+                "$ref": "#/components/schemas/ChannelOptions"
               }
             }
           }
@@ -667,12 +667,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/definitions/ChannelOptions"
+                "$ref": "#/components/schemas/ChannelOptions"
               }
             },
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/definitions/ChannelOptions"
+                "$ref": "#/components/schemas/ChannelOptions"
               }
             }
           }
@@ -855,12 +855,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/definitions/CollaboratorOptions"
+                "$ref": "#/components/schemas/CollaboratorOptions"
               }
             },
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/definitions/CollaboratorOptions"
+                "$ref": "#/components/schemas/CollaboratorOptions"
               }
             }
           }
@@ -992,12 +992,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/definitions/CollaboratorOptions"
+                "$ref": "#/components/schemas/CollaboratorOptions"
               }
             },
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/definitions/CollaboratorOptions"
+                "$ref": "#/components/schemas/CollaboratorOptions"
               }
             }
           }
@@ -1292,7 +1292,7 @@
           "content": {
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/definitions/DebugFileOptions"
+                "$ref": "#/components/schemas/DebugFileOptions"
               }
             }
           }
@@ -1391,12 +1391,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/definitions/ReleaseOptions"
+                "$ref": "#/components/schemas/ReleaseOptions"
               }
             },
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/definitions/ReleaseOptions"
+                "$ref": "#/components/schemas/ReleaseOptions"
               }
             }
           }
@@ -1564,12 +1564,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/definitions/SchemeOptions"
+                "$ref": "#/components/schemas/SchemeOptions"
               }
             },
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/definitions/SchemeOptions"
+                "$ref": "#/components/schemas/SchemeOptions"
               }
             }
           }
@@ -1632,12 +1632,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/definitions/SchemeOptions"
+                "$ref": "#/components/schemas/SchemeOptions"
               }
             },
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/definitions/SchemeOptions"
+                "$ref": "#/components/schemas/SchemeOptions"
               }
             }
           }
@@ -1700,6 +1700,574 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/responses/Destroyed"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/Unauthorized"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/NotFound"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me/tokens": {
+      "get": {
+        "summary": "List current user personal access tokens",
+        "tags": [
+          "Personal Access Tokens"
+        ],
+        "description": "List all personal access tokens owned by the authenticated developer user",
+        "operationId": "listMyPersonalAccessTokens",
+        "responses": {
+          "200": {
+            "description": "List of personal access tokens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PersonalAccessToken"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/Unauthorized"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/NotFound"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a personal access token",
+        "tags": [
+          "Personal Access Tokens"
+        ],
+        "description": "Create a new personal access token for the authenticated developer user",
+        "operationId": "createMyPersonalAccessToken",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalAccessTokenOptions"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalAccessTokenOptions"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created personal access token with one-time plaintext secret",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAccessTokenCreated"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/Unauthorized"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/NotFound"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me/tokens/{id}": {
+      "get": {
+        "summary": "Get personal access token details",
+        "tags": [
+          "Personal Access Tokens"
+        ],
+        "description": "Get metadata and associated application access for a personal access token",
+        "operationId": "getMyPersonalAccessToken",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Primary Key ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Personal access token details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAccessTokenDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/Unauthorized"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/NotFound"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Update a personal access token",
+        "tags": [
+          "Personal Access Tokens"
+        ],
+        "description": "Update description or scopes of an active personal access token",
+        "operationId": "updateMyPersonalAccessToken",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Primary Key ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalAccessTokenUpdateOptions"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalAccessTokenUpdateOptions"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated personal access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAccessToken"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/Unauthorized"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/NotFound"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a personal access token",
+        "tags": [
+          "Personal Access Tokens"
+        ],
+        "description": "Delete a revoked or expired personal access token",
+        "operationId": "deleteMyPersonalAccessToken",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Primary Key ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Personal access token deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "example": "OK"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/Unauthorized"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/NotFound"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me/tokens/{id}/regenerate": {
+      "post": {
+        "summary": "Regenerate a personal access token",
+        "tags": [
+          "Personal Access Tokens"
+        ],
+        "description": "Rotate the secret of an active personal access token and return the new plaintext token once",
+        "operationId": "regenerateMyPersonalAccessToken",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Primary Key ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Regenerated personal access token with one-time plaintext secret",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAccessTokenCreated"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/Unauthorized"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/NotFound"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me/tokens/{id}/revoke": {
+      "post": {
+        "summary": "Revoke a personal access token",
+        "tags": [
+          "Personal Access Tokens"
+        ],
+        "description": "Immediately revoke an active personal access token",
+        "operationId": "revokeMyPersonalAccessToken",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Primary Key ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revoked personal access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAccessToken"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/Unauthorized"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/NotFound"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{user_id}/tokens": {
+      "get": {
+        "summary": "List a user personal access tokens (Admin)",
+        "tags": [
+          "Personal Access Tokens"
+        ],
+        "description": "List personal access token metadata for a specific user (System Admin only)",
+        "operationId": "listUserPersonalAccessTokens",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "description": "User ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of user personal access tokens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PersonalAccessToken"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/Unauthorized"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/NotFound"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{user_id}/tokens/{id}/revoke": {
+      "post": {
+        "summary": "Revoke a user personal access token (Admin)",
+        "tags": [
+          "Personal Access Tokens"
+        ],
+        "description": "Revoke an active personal access token belonging to a user (System Admin only)",
+        "operationId": "revokeUserPersonalAccessToken",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "description": "User ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Primary Key ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revoked personal access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAccessToken"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/Unauthorized"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/NotFound"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{user_id}/tokens/{id}": {
+      "delete": {
+        "summary": "Delete a user personal access token (Admin)",
+        "tags": [
+          "Personal Access Tokens"
+        ],
+        "description": "Delete a revoked or expired personal access token belonging to a user (System Admin only)",
+        "operationId": "deleteUserPersonalAccessToken",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "description": "User ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Primary Key ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Personal access token deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "example": "OK"
+                    }
+                  }
                 }
               }
             }
@@ -1794,12 +2362,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/definitions/UserOptions"
+                "$ref": "#/components/schemas/UserOptions"
               }
             },
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/definitions/UserOptions"
+                "$ref": "#/components/schemas/UserOptions"
               }
             }
           }
@@ -1913,12 +2481,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/definitions/UserOptions"
+                "$ref": "#/components/schemas/UserOptions"
               }
             },
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/definitions/UserOptions"
+                "$ref": "#/components/schemas/UserOptions"
               }
             }
           }
@@ -2196,16 +2764,25 @@
   },
   "security": [
     {
+      "bearerAuth": []
+    },
+    {
       "token": []
     }
   ],
   "components": {
     "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "Personal Access Token",
+        "description": "Personal access token sent in the Authorization Bearer header"
+      },
       "token": {
         "type": "apiKey",
         "name": "token",
         "in": "query",
-        "description": "User token"
+        "description": "Personal access token sent as a query parameter (legacy compatibility)"
       }
     },
     "parameters": {
@@ -2705,7 +3282,8 @@
             "type": "string",
             "enum": [
               "zh-CN",
-              "en"
+              "en",
+              "ja"
             ],
             "example": "zh-CN"
           },
@@ -2748,13 +3326,15 @@
               "America/Puerto_Rico",
               "America/Santiago",
               "America/St_Johns",
+              "America/Asuncion",
               "America/Sao_Paulo",
               "America/Argentina/Buenos_Aires",
               "America/Montevideo",
-              "America/Godthab",
+              "America/Nuuk",
               "Atlantic/South_Georgia",
               "Atlantic/Azores",
               "Atlantic/Cape_Verde",
+              "Africa/Casablanca",
               "Europe/London",
               "Europe/Lisbon",
               "Africa/Monrovia",
@@ -2766,7 +3346,6 @@
               "Europe/Bratislava",
               "Europe/Brussels",
               "Europe/Budapest",
-              "Africa/Casablanca",
               "Europe/Copenhagen",
               "Europe/Dublin",
               "Europe/Ljubljana",
@@ -2788,7 +3367,7 @@
               "Europe/Helsinki",
               "Asia/Jerusalem",
               "Europe/Kaliningrad",
-              "Europe/Kiev",
+              "Europe/Kyiv",
               "Africa/Johannesburg",
               "Europe/Riga",
               "Europe/Sofia",
@@ -2818,7 +3397,7 @@
               "Asia/Kathmandu",
               "Asia/Dhaka",
               "Asia/Urumqi",
-              "Asia/Rangoon",
+              "Asia/Yangon",
               "Asia/Bangkok",
               "Asia/Jakarta",
               "Asia/Krasnoyarsk",
@@ -2864,7 +3443,6 @@
             "type": "string",
             "enum": [
               "member",
-              "developer",
               "admin"
             ],
             "example": "member"
@@ -2876,16 +3454,21 @@
         "type": "object",
         "properties": {
           "version": {
-            "type": "integer",
-            "format": "int32",
+            "type": "string",
             "example": "6.0.0"
           },
           "vcs_ref": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "example": "effe99c25b79fd55d3e1959ea3af0bcb6b75ba1d"
           },
           "build_date": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "example": "2024-05-23T06:04:48.989Z"
           }
         }
@@ -2915,6 +3498,639 @@
           "message": {
             "type": "string",
             "example": "unhealthy"
+          }
+        }
+      },
+      "ListAppOptions": {},
+      "UploadAppOptions": {
+        "description": "Upload app form data options",
+        "type": "object",
+        "required": [
+          "channel_key",
+          "file"
+        ],
+        "properties": {
+          "channel_key": {
+            "type": "string",
+            "description": "Channel key, keep it empty to create a new App"
+          },
+          "file": {
+            "type": "file",
+            "description": "The location of upload App binary file"
+          },
+          "name": {
+            "type": "string",
+            "description": "the name of App. Use app name from parsed metadata in given file if leave it empty"
+          },
+          "password": {
+            "type": "string",
+            "description": "visit password, clear it if leave it empty"
+          },
+          "release_type": {
+            "type": "string",
+            "description": "Release type, for example, debug, beta, adhoc, release, enterprise etc"
+          },
+          "source": {
+            "type": "string",
+            "description": "the source of upload (default is `api`)"
+          },
+          "changelog": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseChangelog"
+            },
+            "description": "Change log, accept plain text or JSON formatted data"
+          },
+          "branch": {
+            "type": "string",
+            "description": "a branch name from source control tool"
+          },
+          "git_commit": {
+            "type": "string",
+            "description": "Git Commit SHA value"
+          },
+          "ci_url": {
+            "type": "string",
+            "description": "the build url of a CI service"
+          },
+          "custom_fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseCustomField"
+            },
+            "description": "JSON formatted custom fields, icon only accepts fontawesome."
+          }
+        }
+      },
+      "AppOptions": {
+        "description": "App form data",
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "App name"
+          }
+        }
+      },
+      "SchemeOptions": {
+        "description": "App's scheme form data",
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Scheme name"
+          },
+          "new_build_callout": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to send a notification when a new build is available"
+          },
+          "retained_builds": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0,
+            "description": "The number of builds to retain for this scheme, set `0` to disable it"
+          }
+        }
+      },
+      "ChannelOptions": {
+        "description": "App's channel form data",
+        "type": "object",
+        "required": [
+          "name",
+          "device_type"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Channel name"
+          },
+          "device_type": {
+            "type": "string",
+            "enum": [
+              "ios",
+              "android",
+              "harmonyos",
+              "macos",
+              "windows",
+              "linux"
+            ],
+            "description": "Device type"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The slug of Channel, random it if not given"
+          },
+          "bundle_id": {
+            "type": "string",
+            "description": "identifier valid check, set `*` skip (`bundle_id` for iOS, `package name` for Android)"
+          },
+          "git_url": {
+            "type": "string",
+            "description": "Git repository URL"
+          },
+          "password": {
+            "type": "string",
+            "description": "Enable password visit"
+          },
+          "download_filename_type": {
+            "type": "string",
+            "enum": [
+              "version_datetime",
+              "original_filename"
+            ],
+            "description": "Download file name type"
+          }
+        }
+      },
+      "ReleaseOptions": {
+        "description": "App's build metadata form data",
+        "type": "object",
+        "properties": {
+          "build_version": {
+            "type": "string",
+            "description": "Build version"
+          },
+          "release_version": {
+            "type": "string",
+            "description": "Release version"
+          },
+          "release_type": {
+            "type": "string",
+            "description": "Release type, Eg, debug, beta, adhoc, release, enterprise etc"
+          },
+          "source": {
+            "type": "string",
+            "description": "the source of upload (default is `api`)"
+          },
+          "changelog": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseChangelog"
+            },
+            "description": "Change log, accept plain text or JSON formatted data"
+          },
+          "branch": {
+            "type": "string",
+            "description": "a branch name from source control tool"
+          },
+          "git_commit": {
+            "type": "string",
+            "description": "Git Commit SHA value"
+          },
+          "ci_url": {
+            "type": "string",
+            "description": "the build url of a CI service"
+          },
+          "custom_fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseCustomField"
+            },
+            "description": "JSON formatted custom fields, icon only accepts fontawesome."
+          }
+        }
+      },
+      "UserOptions": {
+        "description": "User form data",
+        "type": "object",
+        "required": [
+          "username",
+          "email",
+          "password"
+        ],
+        "properties": {
+          "username": {
+            "type": "string",
+            "description": "Username"
+          },
+          "email": {
+            "type": "string",
+            "description": "Email"
+          },
+          "password": {
+            "type": "string",
+            "description": "Password"
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "zh-CN",
+              "en",
+              "ja"
+            ],
+            "description": "Language"
+          },
+          "appearance": {
+            "type": "string",
+            "enum": [
+              "light",
+              "dark",
+              "auto"
+            ],
+            "description": "Appearance"
+          },
+          "timezone": {
+            "type": "string",
+            "enum": [
+              "Etc/GMT+12",
+              "Pacific/Pago_Pago",
+              "Pacific/Midway",
+              "Pacific/Honolulu",
+              "America/Juneau",
+              "America/Los_Angeles",
+              "America/Tijuana",
+              "America/Phoenix",
+              "America/Mazatlan",
+              "America/Denver",
+              "America/Guatemala",
+              "America/Chicago",
+              "America/Chihuahua",
+              "America/Mexico_City",
+              "America/Monterrey",
+              "America/Regina",
+              "America/Bogota",
+              "America/New_York",
+              "America/Indiana/Indianapolis",
+              "America/Lima",
+              "America/Halifax",
+              "America/Caracas",
+              "America/Guyana",
+              "America/La_Paz",
+              "America/Puerto_Rico",
+              "America/Santiago",
+              "America/St_Johns",
+              "America/Asuncion",
+              "America/Sao_Paulo",
+              "America/Argentina/Buenos_Aires",
+              "America/Montevideo",
+              "America/Nuuk",
+              "Atlantic/South_Georgia",
+              "Atlantic/Azores",
+              "Atlantic/Cape_Verde",
+              "Africa/Casablanca",
+              "Europe/London",
+              "Europe/Lisbon",
+              "Africa/Monrovia",
+              "Etc/UTC",
+              "Europe/Amsterdam",
+              "Europe/Belgrade",
+              "Europe/Berlin",
+              "Europe/Zurich",
+              "Europe/Bratislava",
+              "Europe/Brussels",
+              "Europe/Budapest",
+              "Europe/Copenhagen",
+              "Europe/Dublin",
+              "Europe/Ljubljana",
+              "Europe/Madrid",
+              "Europe/Paris",
+              "Europe/Prague",
+              "Europe/Rome",
+              "Europe/Sarajevo",
+              "Europe/Skopje",
+              "Europe/Stockholm",
+              "Europe/Vienna",
+              "Europe/Warsaw",
+              "Africa/Algiers",
+              "Europe/Zagreb",
+              "Europe/Athens",
+              "Europe/Bucharest",
+              "Africa/Cairo",
+              "Africa/Harare",
+              "Europe/Helsinki",
+              "Asia/Jerusalem",
+              "Europe/Kaliningrad",
+              "Europe/Kyiv",
+              "Africa/Johannesburg",
+              "Europe/Riga",
+              "Europe/Sofia",
+              "Europe/Tallinn",
+              "Europe/Vilnius",
+              "Asia/Baghdad",
+              "Europe/Istanbul",
+              "Asia/Kuwait",
+              "Europe/Minsk",
+              "Europe/Moscow",
+              "Africa/Nairobi",
+              "Asia/Riyadh",
+              "Europe/Volgograd",
+              "Asia/Tehran",
+              "Asia/Muscat",
+              "Asia/Baku",
+              "Europe/Samara",
+              "Asia/Tbilisi",
+              "Asia/Yerevan",
+              "Asia/Kabul",
+              "Asia/Almaty",
+              "Asia/Yekaterinburg",
+              "Asia/Karachi",
+              "Asia/Tashkent",
+              "Asia/Kolkata",
+              "Asia/Colombo",
+              "Asia/Kathmandu",
+              "Asia/Dhaka",
+              "Asia/Urumqi",
+              "Asia/Yangon",
+              "Asia/Bangkok",
+              "Asia/Jakarta",
+              "Asia/Krasnoyarsk",
+              "Asia/Novosibirsk",
+              "Asia/Shanghai",
+              "Asia/Chongqing",
+              "Asia/Hong_Kong",
+              "Asia/Irkutsk",
+              "Asia/Kuala_Lumpur",
+              "Australia/Perth",
+              "Asia/Singapore",
+              "Asia/Taipei",
+              "Asia/Ulaanbaatar",
+              "Asia/Tokyo",
+              "Asia/Seoul",
+              "Asia/Yakutsk",
+              "Australia/Adelaide",
+              "Australia/Darwin",
+              "Australia/Brisbane",
+              "Australia/Canberra",
+              "Pacific/Guam",
+              "Australia/Hobart",
+              "Australia/Melbourne",
+              "Pacific/Port_Moresby",
+              "Australia/Sydney",
+              "Asia/Vladivostok",
+              "Asia/Magadan",
+              "Pacific/Noumea",
+              "Pacific/Guadalcanal",
+              "Asia/Srednekolymsk",
+              "Pacific/Auckland",
+              "Pacific/Fiji",
+              "Asia/Kamchatka",
+              "Pacific/Majuro",
+              "Pacific/Chatham",
+              "Pacific/Tongatapu",
+              "Pacific/Apia",
+              "Pacific/Fakaofo"
+            ],
+            "description": "Time zone"
+          },
+          "role": {
+            "type": "string",
+            "default": "member",
+            "enum": [
+              "member",
+              "admin"
+            ],
+            "description": "User role"
+          }
+        }
+      },
+      "DebugFileOptions": {
+        "description": "Debug file form data",
+        "type": "object",
+        "required": [
+          "channel_key",
+          "file"
+        ],
+        "properties": {
+          "channel_key": {
+            "type": "string",
+            "description": "Channel key"
+          },
+          "file": {
+            "type": "file",
+            "description": "Zip arichved file (dSYM or Proguard)"
+          },
+          "release_version": {
+            "type": "string",
+            "description": "Release version (requires if Android's Proguard file)"
+          },
+          "build_version": {
+            "type": "string",
+            "description": "Build version (requires if Android's Proguard file)"
+          }
+        }
+      },
+      "CollaboratorOptions": {
+        "description": "App's collaborator form data",
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "member",
+              "developer",
+              "admin"
+            ],
+            "description": "Role name"
+          }
+        }
+      },
+      "PersonalAccessToken": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32",
+            "example": 1
+          },
+          "name": {
+            "type": "string",
+            "example": "CI Upload Token"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "example": "Used by release pipeline"
+          },
+          "token_prefix": {
+            "type": "string",
+            "example": "zlt_1a2b"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "api:read",
+              "api:write"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "expiring_soon",
+              "expired",
+              "revoked"
+            ],
+            "example": "active"
+          },
+          "legacy": {
+            "type": "boolean",
+            "example": false
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "last_used_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "revoked_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PersonalAccessTokenDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PersonalAccessToken"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "associated_access": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "example": "all"
+                  },
+                  "accessible_apps_count": {
+                    "type": "integer",
+                    "format": "int32",
+                    "example": 3
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "PersonalAccessTokenCreated": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PersonalAccessToken"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string",
+                "example": "zlt_0123456789abcdef0123456789abcdef01234567"
+              }
+            }
+          }
+        ]
+      },
+      "PersonalAccessTokenOptions": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "CI Upload Token"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "example": "Used by release pipeline"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "api:read",
+              "api:write"
+            ]
+          },
+          "scope_groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "api",
+              "graphql"
+            ]
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "expiration_preset": {
+            "type": "string",
+            "enum": [
+              "7",
+              "30",
+              "60",
+              "90",
+              "365",
+              "custom",
+              "never"
+            ],
+            "example": "90"
+          },
+          "custom_expires_at": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          }
+        }
+      },
+      "PersonalAccessTokenUpdateOptions": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "example": "Updated note"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "api:read"
+            ]
+          },
+          "scope_groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "api"
+            ]
           }
         }
       }
@@ -2957,440 +4173,6 @@
             "type": "string",
             "example": "OK"
           }
-        }
-      }
-    }
-  },
-  "definitions": {
-    "ListAppOptions": {},
-    "UploadAppOptions": {
-      "description": "Upload app form data options",
-      "type": "object",
-      "required": [
-        "channel_key",
-        "file"
-      ],
-      "properties": {
-        "channel_key": {
-          "type": "string",
-          "description": "Channel key, keep it empty to create a new App"
-        },
-        "file": {
-          "type": "file",
-          "description": "The location of upload App binary file"
-        },
-        "name": {
-          "type": "string",
-          "description": "the name of App. Use app name from parsed metadata in given file if leave it empty"
-        },
-        "password": {
-          "type": "string",
-          "description": "visit password, clear it if leave it empty"
-        },
-        "release_type": {
-          "type": "string",
-          "description": "Release type, for example, debug, beta, adhoc, release, enterprise etc"
-        },
-        "source": {
-          "type": "string",
-          "description": "the source of upload (default is `api`)"
-        },
-        "changelog": {
-          "type": "array",
-          "items": {
-            "$ref": "#/components/schemas/ReleaseChangelog"
-          },
-          "description": "Change log, accept plain text or JSON formatted data"
-        },
-        "branch": {
-          "type": "string",
-          "description": "a branch name from source control tool"
-        },
-        "git_commit": {
-          "type": "string",
-          "description": "Git Commit SHA value"
-        },
-        "ci_url": {
-          "type": "string",
-          "description": "the build url of a CI service"
-        },
-        "custom_fields": {
-          "type": "array",
-          "items": {
-            "$ref": "#/components/schemas/ReleaseCustomField"
-          },
-          "description": "JSON formatted custom fields, icon only accepts fontawesome."
-        }
-      }
-    },
-    "AppOptions": {
-      "description": "App form data",
-      "type": "object",
-      "required": [
-        "name"
-      ],
-      "properties": {
-        "name": {
-          "type": "string",
-          "description": "App name"
-        }
-      }
-    },
-    "SchemeOptions": {
-      "description": "App's scheme form data",
-      "type": "object",
-      "required": [
-        "name"
-      ],
-      "properties": {
-        "name": {
-          "type": "string",
-          "description": "Scheme name"
-        },
-        "new_build_callout": {
-          "type": "boolean",
-          "default": true,
-          "description": "Whether to send a notification when a new build is available"
-        },
-        "retained_builds": {
-          "type": "integer",
-          "format": "int32",
-          "default": 0,
-          "description": "The number of builds to retain for this scheme, set `0` to disable it"
-        }
-      }
-    },
-    "ChannelOptions": {
-      "description": "App's channel form data",
-      "type": "object",
-      "required": [
-        "name",
-        "device_type"
-      ],
-      "properties": {
-        "name": {
-          "type": "string",
-          "description": "Channel name"
-        },
-        "device_type": {
-          "type": "string",
-          "enum": [
-            "ios",
-            "android",
-            "harmonyos",
-            "macos",
-            "windows",
-            "linux"
-          ],
-          "description": "Device type"
-        },
-        "slug": {
-          "type": "string",
-          "description": "The slug of Channel, random it if not given"
-        },
-        "bundle_id": {
-          "type": "string",
-          "description": "identifier valid check, set `*` skip (`bundle_id` for iOS, `package name` for Android)"
-        },
-        "git_url": {
-          "type": "string",
-          "description": "Git repository URL"
-        },
-        "password": {
-          "type": "string",
-          "description": "Enable password visit"
-        },
-        "download_filename_type": {
-          "type": "string",
-          "enum": [
-            "version_datetime",
-            "original_filename"
-          ],
-          "description": "Download file name type"
-        }
-      }
-    },
-    "ReleaseOptions": {
-      "description": "App's build metadata form data",
-      "type": "object",
-      "properties": {
-        "build_version": {
-          "type": "string",
-          "description": "Build version"
-        },
-        "release_version": {
-          "type": "string",
-          "description": "Release version"
-        },
-        "release_type": {
-          "type": "string",
-          "description": "Release type, Eg, debug, beta, adhoc, release, enterprise etc"
-        },
-        "source": {
-          "type": "string",
-          "description": "the source of upload (default is `api`)"
-        },
-        "changelog": {
-          "type": "array",
-          "items": {
-            "$ref": "#/components/schemas/ReleaseChangelog"
-          },
-          "description": "Change log, accept plain text or JSON formatted data"
-        },
-        "branch": {
-          "type": "string",
-          "description": "a branch name from source control tool"
-        },
-        "git_commit": {
-          "type": "string",
-          "description": "Git Commit SHA value"
-        },
-        "ci_url": {
-          "type": "string",
-          "description": "the build url of a CI service"
-        },
-        "custom_fields": {
-          "type": "array",
-          "items": {
-            "$ref": "#/components/schemas/ReleaseCustomField"
-          },
-          "description": "JSON formatted custom fields, icon only accepts fontawesome."
-        }
-      }
-    },
-    "CollaboratorOptions": {
-      "description": "App's collaborator form data",
-      "type": "object",
-      "required": [
-        "role"
-      ],
-      "properties": {
-        "role": {
-          "type": "string",
-          "enum": [
-            "member",
-            "developer",
-            "admin"
-          ],
-          "description": "Role name"
-        }
-      }
-    },
-    "UserOptions": {
-      "description": "User form data",
-      "type": "object",
-      "required": [
-        "username",
-        "email",
-        "password"
-      ],
-      "properties": {
-        "username": {
-          "type": "string",
-          "description": "Username"
-        },
-        "email": {
-          "type": "string",
-          "description": "Email"
-        },
-        "password": {
-          "type": "string",
-          "description": "Password"
-        },
-        "locale": {
-          "type": "string",
-          "enum": [
-            "zh-CN",
-            "en"
-          ],
-          "description": "Language"
-        },
-        "appearance": {
-          "type": "string",
-          "enum": [
-            "light",
-            "dark",
-            "auto"
-          ],
-          "description": "Appearance"
-        },
-        "timezone": {
-          "type": "string",
-          "enum": [
-            "Etc/GMT+12",
-            "Pacific/Pago_Pago",
-            "Pacific/Midway",
-            "Pacific/Honolulu",
-            "America/Juneau",
-            "America/Los_Angeles",
-            "America/Tijuana",
-            "America/Phoenix",
-            "America/Mazatlan",
-            "America/Denver",
-            "America/Guatemala",
-            "America/Chicago",
-            "America/Chihuahua",
-            "America/Mexico_City",
-            "America/Monterrey",
-            "America/Regina",
-            "America/Bogota",
-            "America/New_York",
-            "America/Indiana/Indianapolis",
-            "America/Lima",
-            "America/Halifax",
-            "America/Caracas",
-            "America/Guyana",
-            "America/La_Paz",
-            "America/Puerto_Rico",
-            "America/Santiago",
-            "America/St_Johns",
-            "America/Sao_Paulo",
-            "America/Argentina/Buenos_Aires",
-            "America/Montevideo",
-            "America/Godthab",
-            "Atlantic/South_Georgia",
-            "Atlantic/Azores",
-            "Atlantic/Cape_Verde",
-            "Europe/London",
-            "Europe/Lisbon",
-            "Africa/Monrovia",
-            "Etc/UTC",
-            "Europe/Amsterdam",
-            "Europe/Belgrade",
-            "Europe/Berlin",
-            "Europe/Zurich",
-            "Europe/Bratislava",
-            "Europe/Brussels",
-            "Europe/Budapest",
-            "Africa/Casablanca",
-            "Europe/Copenhagen",
-            "Europe/Dublin",
-            "Europe/Ljubljana",
-            "Europe/Madrid",
-            "Europe/Paris",
-            "Europe/Prague",
-            "Europe/Rome",
-            "Europe/Sarajevo",
-            "Europe/Skopje",
-            "Europe/Stockholm",
-            "Europe/Vienna",
-            "Europe/Warsaw",
-            "Africa/Algiers",
-            "Europe/Zagreb",
-            "Europe/Athens",
-            "Europe/Bucharest",
-            "Africa/Cairo",
-            "Africa/Harare",
-            "Europe/Helsinki",
-            "Asia/Jerusalem",
-            "Europe/Kaliningrad",
-            "Europe/Kiev",
-            "Africa/Johannesburg",
-            "Europe/Riga",
-            "Europe/Sofia",
-            "Europe/Tallinn",
-            "Europe/Vilnius",
-            "Asia/Baghdad",
-            "Europe/Istanbul",
-            "Asia/Kuwait",
-            "Europe/Minsk",
-            "Europe/Moscow",
-            "Africa/Nairobi",
-            "Asia/Riyadh",
-            "Europe/Volgograd",
-            "Asia/Tehran",
-            "Asia/Muscat",
-            "Asia/Baku",
-            "Europe/Samara",
-            "Asia/Tbilisi",
-            "Asia/Yerevan",
-            "Asia/Kabul",
-            "Asia/Almaty",
-            "Asia/Yekaterinburg",
-            "Asia/Karachi",
-            "Asia/Tashkent",
-            "Asia/Kolkata",
-            "Asia/Colombo",
-            "Asia/Kathmandu",
-            "Asia/Dhaka",
-            "Asia/Urumqi",
-            "Asia/Rangoon",
-            "Asia/Bangkok",
-            "Asia/Jakarta",
-            "Asia/Krasnoyarsk",
-            "Asia/Novosibirsk",
-            "Asia/Shanghai",
-            "Asia/Chongqing",
-            "Asia/Hong_Kong",
-            "Asia/Irkutsk",
-            "Asia/Kuala_Lumpur",
-            "Australia/Perth",
-            "Asia/Singapore",
-            "Asia/Taipei",
-            "Asia/Ulaanbaatar",
-            "Asia/Tokyo",
-            "Asia/Seoul",
-            "Asia/Yakutsk",
-            "Australia/Adelaide",
-            "Australia/Darwin",
-            "Australia/Brisbane",
-            "Australia/Canberra",
-            "Pacific/Guam",
-            "Australia/Hobart",
-            "Australia/Melbourne",
-            "Pacific/Port_Moresby",
-            "Australia/Sydney",
-            "Asia/Vladivostok",
-            "Asia/Magadan",
-            "Pacific/Noumea",
-            "Pacific/Guadalcanal",
-            "Asia/Srednekolymsk",
-            "Pacific/Auckland",
-            "Pacific/Fiji",
-            "Asia/Kamchatka",
-            "Pacific/Majuro",
-            "Pacific/Chatham",
-            "Pacific/Tongatapu",
-            "Pacific/Apia",
-            "Pacific/Fakaofo"
-          ],
-          "description": "Time zone"
-        },
-        "role": {
-          "type": "string",
-          "default": "user",
-          "enum": [
-            "member",
-            "developer",
-            "admin"
-          ],
-          "description": "User role"
-        }
-      }
-    },
-    "DebugFileOptions": {
-      "description": "Debug file form data",
-      "type": "object",
-      "required": [
-        "channel_key",
-        "file"
-      ],
-      "properties": {
-        "channel_key": {
-          "type": "string",
-          "description": "Channel key"
-        },
-        "file": {
-          "type": "file",
-          "description": "Zip arichved file (dSYM or Proguard)"
-        },
-        "release_version": {
-          "type": "string",
-          "description": "Release version (requires if Android's Proguard file)"
-        },
-        "build_version": {
-          "type": "string",
-          "description": "Build version (requires if Android's Proguard file)"
         }
       }
     }

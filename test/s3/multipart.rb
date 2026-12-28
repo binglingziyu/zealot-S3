@@ -21,10 +21,12 @@ class MultipartTest < Minitest::Test
     end
     @app = App.create!(name: "Multipart #{@tag}", storage_profile: @profile)
     @app.create_owner(@user)
+    @test_pat, @test_token = PersonalAccessToken.issue!(user: @user, name: SecureRandom.hex(8), scopes: %w[api:read api:write])
     @channel = @app.schemes.create!(name: 'Direct').channels.create!(name: 'Linux', device_type: 'linux')
   end
 
   def teardown
+    @test_pat&.destroy!
     Warden.test_reset!
     apps = [@app] + @extra_apps
     UploadSession.where(app: apps).find_each do |session|
@@ -177,7 +179,7 @@ class MultipartTest < Minitest::Test
     @channel.update!(device_type: 'android', bundle_id: '*')
     progress = []
     client = ZealotDirect::Client.new(endpoint: ENV.fetch('ZEALOT_DIRECT_TEST_ENDPOINT'),
-      token: @user.token, wait_timeout: 180, progress: ->(part, total) { progress << [part, total] })
+      token: @test_token, wait_timeout: 180, progress: ->(part, total) { progress << [part, total] })
     options = { file: File.join(__dir__, 'fixtures/android.apk'), channel_key: @channel.key,
       idempotency_key: "live-#{@tag}", changelog: 'Direct client integration' }
     result = client.upload(**options)
@@ -205,7 +207,7 @@ class MultipartTest < Minitest::Test
     assert_equal '200', put(service.sign_parts([1]).first, File.binread(path)).code
     before = service.uploaded_parts
     assert_equal [1], before.map { |part| part[:part_number] }
-    client = ZealotDirect::Client.new(endpoint: ENV.fetch('ZEALOT_DIRECT_TEST_ENDPOINT'), token: @user.token,
+    client = ZealotDirect::Client.new(endpoint: ENV.fetch('ZEALOT_DIRECT_TEST_ENDPOINT'), token: @test_token,
       wait_timeout: 180, progress: ->(*) { flunk 'A completed part must not be uploaded again' })
     result = client.upload(file: path, channel_key: @channel.key, idempotency_key: "resume-#{@tag}")
     assert_equal 'ready', result.fetch('state')
@@ -218,7 +220,7 @@ class MultipartTest < Minitest::Test
     require Rails.root.join('clients/fastlane/lib/zealot_direct/client').to_s
     @channel.update!(device_type: 'ios', bundle_id: '*')
     path = File.join(__dir__, 'fixtures/iOS-single-dSYM-with-single-macho.zip')
-    client = ZealotDirect::Client.new(endpoint: ENV.fetch('ZEALOT_DIRECT_TEST_ENDPOINT'), token: @user.token, wait_timeout: 180)
+    client = ZealotDirect::Client.new(endpoint: ENV.fetch('ZEALOT_DIRECT_TEST_ENDPOINT'), token: @test_token, wait_timeout: 180)
     result = client.upload(file: path, channel_key: @channel.key, kind: 'debug',
       release_version: '1.0', build_version: '1', idempotency_key: "debug-#{@tag}")
     assert_equal 'ready', result.fetch('state')
@@ -249,7 +251,7 @@ class MultipartTest < Minitest::Test
       20.times { file.write('x' * 1024**2) }
       file.flush
       progress = []
-      client = ZealotDirect::Client.new(endpoint: ENV.fetch('ZEALOT_DIRECT_TEST_ENDPOINT'), token: @user.token,
+      client = ZealotDirect::Client.new(endpoint: ENV.fetch('ZEALOT_DIRECT_TEST_ENDPOINT'), token: @test_token,
         wait_timeout: 180, concurrency: 3, progress: ->(part, total) { progress << [part, total] })
       result = client.upload(file: file.path, channel_key: @channel.key, idempotency_key: "large-#{@tag}")
       assert_equal 'ready', result.fetch('state')
@@ -266,7 +268,7 @@ class MultipartTest < Minitest::Test
     browser = ActionDispatch::Integration::Session.new(Rails.application)
     browser.host! ENV.fetch('ZEALOT_DOMAIN')
     browser.https!
-    browser.get(Rails.application.routes.url_helpers.new_channel_release_path(@channel))
+    browser.get(Rails.application.routes.url_helpers.new_channel_release_path(nil, @channel))
     assert_equal 200, browser.response.status
     document = Nokogiri::HTML(browser.response.body)
     assert document.at_css('form[data-controller="direct-upload"]')
@@ -285,7 +287,7 @@ class MultipartTest < Minitest::Test
     assert_equal 5, browser.response.parsed_body.fetch('parts').first.fetch('byte_size')
     browser.delete("/upload_sessions/#{id}", headers: { 'X-CSRF-Token' => token }, as: :json)
     assert_equal 'cancelled', browser.response.parsed_body.fetch('state')
-    browser.get(Rails.application.routes.url_helpers.new_debug_file_path)
+    browser.get(Rails.application.routes.url_helpers.new_app_debug_file_path(nil, @app))
     assert_equal 200, browser.response.status
     assert Nokogiri::HTML(browser.response.body).at_css('form[data-direct-upload-kind-value="debug"]')
   end

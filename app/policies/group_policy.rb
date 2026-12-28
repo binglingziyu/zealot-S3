@@ -14,6 +14,7 @@ class GroupPolicy < ApplicationPolicy
   alias new? create?
 
   def update?
+    return false if user&.service_account?
     user&.admin? || (user && GroupMembership.where(user: user, group: record, role: 'admin').exists?)
   end
   alias edit? update?
@@ -22,7 +23,7 @@ class GroupPolicy < ApplicationPolicy
 
   class Scope < ApplicationPolicy::Scope
     def resolve
-      return scope.none unless user
+      return scope.none if !user || user.service_account?
       return scope.all if user.admin?
 
       scope.where(id: GroupMembership.where(user: user).select(:group_id)).or(

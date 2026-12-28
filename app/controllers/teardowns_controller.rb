@@ -1,28 +1,30 @@
 # frozen_string_literal: true
 
 class TeardownsController < ApplicationController
-  before_action :authenticate_user!, except: %[show]
+  include AppListScope
+
+  before_action :authenticate_user!, except: :show
+  before_action :set_app
   before_action :set_metadata, only: %i[show destroy]
-  before_action -> { authorize Metadatum.new, :create? }, only: :create
 
   def index
     @title = t('.title')
     page = params.fetch(:page, 1)
     per_page = params.fetch(:per_page, Setting.per_page)
-    @metadata = Access::RecordScope.resolve(current_user, Metadatum).page(page).per(per_page).order(id: :desc)
+    @metadata = metadata_scope.page(page).per(per_page).order(id: :desc)
 
-    authorize @metadata if @app.present?
+    authorize @metadata if @metadata.present?
   end
 
   def show
     authorize @metadata
 
-    # Windows 应用会存在名称，版本号全无的情况
+    # Workground for windows app: name or version is blank
     name = @metadata.name || @metadata.id
     version = @metadata.release_version
     version += " (#{@metadata.build_version})" if @metadata.build_version.present?
 
-    @title = t('.title', name: "#{name} #{version}")
+    @title = t('.title', name: name)
   end
 
   def new
@@ -32,8 +34,13 @@ class TeardownsController < ApplicationController
   end
 
   def create
+    authorize Metadatum, :create?
+    authorize @app, :update? if @app
+
     @title = t('.title')
     parse_app
+  rescue Pundit::NotAuthorizedError
+    raise
   rescue => e
     logger.error "Teardown error: #{e}"
     flash.now[:alert] = case e
@@ -57,23 +64,65 @@ class TeardownsController < ApplicationController
     authorize @metadata
     @metadata.destroy
 
-    redirect_to teardowns_path, notice: t('activerecord.success.destroy', key: "#{t('teardowns.title')}")
+    redirect_to teardowns_index_path_for, notice: t('activerecord.success.destroy', key: "#{t('teardowns.title')}")
   end
 
   private
 
+  def set_app
+    return if params[:app_id].blank?
+
+    @app = policy_scope(App).find(params[:app_id])
+  end
+
+  def metadata_scope
+    scope = @app ? app_metadata : org_scope(Metadatum)
+    current_user&.admin? ? scope : Access::RecordScope.resolve(current_user, scope)
+  end
+
+  # What belongs to the app: uploaded inside the app or parsed from a release
+  # of one of its channels.
+  def app_metadata
+    Metadatum.where(app_id: @app.id)
+      .or(Metadatum.where(release_id: Release.where(channel_id: @app.channel_ids)))
+  end
+
   def set_metadata
-    @metadata = Metadatum.find(params[:id])
+    @metadata = org_scope(Metadatum).find(params[:id])
   end
 
   def parse_app
-    unless file = params[:file]
+    unless file = teardown_params[:file]
       raise ActionController::RoutingError, t('teardowns.messages.errors.choose_supported_file_type')
     end
 
-    metadata = TeardownService.new(file, user: current_user).call
-    metadata.update_attribute(:user_id, current_user&.id) if current_user.present?
+    metadata = TeardownService.new(
+      file,
+      user: (current_user if user_signed_in?),
+      app: @app,
+      organization: teardown_organization
+    ).call
+    authorize metadata, :show?
 
-    redirect_to teardown_path(metadata)
+    redirect_to teardown_path_for(metadata)
+  end
+
+  def teardown_organization
+    app_org = @app.organization if @app&.respond_to?(:organization)
+    return app_org if app_org.respond_to?(:persisted?) && app_org.persisted?
+
+    current_org
+  end
+
+  def teardown_params
+    params.require(:teardown).permit(:file)
+  end
+
+  def teardowns_index_path_for
+    @app ? app_teardowns_path(@app) : teardowns_path
+  end
+
+  def teardown_path_for(metadata)
+    @app ? app_teardown_path(@app, metadata) : teardown_path(metadata)
   end
 end

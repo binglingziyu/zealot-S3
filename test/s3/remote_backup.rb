@@ -24,13 +24,13 @@ class RemoteBackupTest < MultipartTest
     browser.host! ENV.fetch('ZEALOT_DOMAIN')
     browser.https!
     routes = Rails.application.routes.url_helpers
-    browser.get(routes.admin_backup_path(backup))
+    browser.get(routes.admin_backup_path(nil, backup))
     assert_equal 200, browser.response.status
     assert_includes browser.response.body, file.basename
-    browser.get(routes.archive_admin_backup_path(backup, key: file.basename))
+    browser.get(routes.archive_admin_backup_path(nil, backup, key: file.basename))
     assert_equal 302, browser.response.status
     assert_equal Digest::SHA256.hexdigest(data), Digest::SHA256.hexdigest(Net::HTTP.get(URI(browser.response.location)))
-    browser.get(routes.edit_admin_backup_path(backup))
+    browser.get(routes.edit_admin_backup_path(nil, backup))
     assert_equal 200, browser.response.status
     assert_includes browser.response.body, 'backup_storage_profile_id'
   ensure

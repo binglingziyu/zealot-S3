@@ -11,6 +11,7 @@ class GroupMembership < ApplicationRecord
   private
 
   def invalidate_access
+    User.where(id: [user_id, user_id_before_last_save].compact).each(&:invalidate_personal_access_tokens_without_developer_capability!)
     Group.where(id: [group_id, group_id_before_last_save].compact).update_all('access_version = access_version + 1')
   end
 end

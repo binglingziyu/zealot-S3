@@ -7,6 +7,7 @@ class ReleasesController < ApplicationController
     by: -> { "#{request.remote_ip}:#{params[:channel_id]}" },
     with: -> { head :too_many_requests }
 
+  skip_before_action :authenticate_tenant_user!, only: %i[index show auth]
   before_action :authenticate_login!, except: %i[index show auth]
   before_action :set_channel
   before_action :set_release, only: %i[show auth destroy]
@@ -48,28 +49,26 @@ class ReleasesController < ApplicationController
   def create
     raise_if_app_archived!(@channel.app)
 
-    if @channel.app.archived == true
-      message = t('releases.messages.errors.upload_to_archived_app', app: @channel.app.name)
-      redirect_to channel_path(@channel), alert: message
-      return
-    end
-
     @title = t('releases.new.title')
-    @release = @channel.releases.upload_file(release_params)
+    @release = @channel.releases.new
     authorize @release
 
-    saved = Release.transaction do
-      @release.save.tap do |success|
-        @release.channel.perform_web_hook('upload_events', current_user.id, release: @release) if success
-      end
+    result = ReleaseUploadService.call(
+      channel: @channel,
+      file: release_params[:file],
+      user: current_user,
+      params: release_params.except(:file),
+      source: 'web'
+    )
+
+    if result.success?
+      message = t('activerecord.success.create', key: t('releases.title').to_s)
+      redirect_to channel_release_path(@channel, result.release), notice: message
+    else
+      @release = result.release || @channel.releases.new(release_params.except(:file))
+      flash.now[:alert] = result.message if result.message.present?
+      render :new, status: :unprocessable_entity
     end
-    return render :new, status: :unprocessable_entity unless saved
-
-    # Trigger webhooks and teardown jobs
-    @release.perform_teardown_job(current_user.id)
-
-    message = t('activerecord.success.create', key: "#{t('releases.title')}")
-    redirect_to channel_release_path(@channel, @release), notice: message
   end
 
   def destroy
@@ -98,7 +97,7 @@ class ReleasesController < ApplicationController
   protected
 
   def authenticate_login!
-    authenticate_user! unless app_limited? || Setting.guest_mode
+    authenticate_user! unless app_limited? || guest_access_active?
   end
 
   def authenticate_app!
@@ -143,7 +142,7 @@ class ReleasesController < ApplicationController
         end
       when 'Release'
         @title = t('releases.messages.errors.not_found_release')
-        if (current_user || Setting.guest_mode)
+        if user_signed_in_or_guest_mode?
           @link_title = t('releases.messages.errors.reidrect_channel_detal')
           @link_href = friendly_channel_overview_path(@channel)
         else

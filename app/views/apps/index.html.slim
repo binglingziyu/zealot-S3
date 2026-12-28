@@ -4,24 +4,14 @@
 - content_for :section_title do
   = @title
 
-- content_for :section_description do
-  = t('ui.apps_description', default: 'Manage applications, environments and release channels.')
-
 - content_for :section_rightpanel do
-  - if policy(App.new).new?
-    a.btn.btn-primary href="#{new_app_path}" data-turbo-frame="modal"
-      i.icon.fa-regular.fa-plus-square
-      = t('apps.new.title')
+  - if policy(App).create? && @scope != 'archived'
+    = button_link_to t('apps.new.title'), new_app_path, 'plus-square', base_fa: 'fa-regular', \
+      class: 'd-btn d-btn-success', data: { turbo_frame: 'modal' }
 
-- if @apps.present? || params[:search].present?
-  #search.row.mb-4
-    == render 'apps/search'
+== render 'apps/toolbar'
 
-#apps.row.app-catalog
-  - if @apps.present?
-    - @apps.each do |app|
-      == render "apps/app", app: app
-  - elsif archived_path?
-    == render "apps/empty_archived_app"
-  - else
-    == render "apps/empty_active_app"
+- if @apps.present?
+  == render 'apps/app_list', apps: @apps
+- else
+  == render 'apps/empty_apps'

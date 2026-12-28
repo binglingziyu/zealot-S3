@@ -1,0 +1,13 @@
+- hooks = policy_scope(WebHook).where(id: channel.available_web_hooks.map(&:id))
+input.d-tab[
+  name="webhook-tab"
+  type="radio"
+  aria-label="#{t('web_hooks.shared')} (#{hooks.size})"
+]
+div class="d-tab-content bg-base-100 border-base-300 px-5 py-3 overflow-x-auto"
+  - if hooks.size > 0
+    table class="d-table"
+      - hooks.each do |web_hook|
+        == render 'web_hooks/item', channel: channel, web_hook: web_hook, type: :shared
+  - else
+    == render 'web_hooks/not_found'

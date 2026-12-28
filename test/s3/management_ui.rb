@@ -81,9 +81,13 @@ class ManagementUiTest < Minitest::Test
     GroupMembership.create!(group: @group, user: @user, role: 'developer')
     login_as(@user, scope: :user)
 
-    @session.get('/debug_files')
+    @app.schemes.create!(name: 'Direct').channels.create!(name: 'Android', device_type: 'android')
+    @session.get('/debug_files/new')
+    assert_equal 200, @session.response.status
+    assert_includes @session.response.body, @app.name
+    @session.get("/apps/#{@app.id}/debug_files")
 
     assert_equal 200, @session.response.status, @session.response.body[0, 500]
-    assert Nokogiri::HTML(@session.response.body).at_css('a[href="/debug_files/new"]')
+    assert Nokogiri::HTML(@session.response.body).at_css(%Q(a[href^="/apps/#{@app.id}/debug_files/new"]))
   end
 end

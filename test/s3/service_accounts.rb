@@ -15,6 +15,9 @@ class ServiceAccountsTest < MultipartTest
     refute Access::AppAccess.allowed?(account, @app, action: :manage)
     GroupMembership.create!(user: account, group: group, role: 'admin')
     refute Access::AppAccess.allowed?(account, other, action: :view)
+    refute account.developer_capability?
+    refute GroupPolicy.new(account, group).update?
+    refute AppPolicy.new(account, App.new(group: group)).create?
 
     browser = ActionDispatch::Integration::Session.new(Rails.application)
     browser.host! ENV.fetch('ZEALOT_DOMAIN')

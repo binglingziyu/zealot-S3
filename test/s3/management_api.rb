@@ -6,6 +6,10 @@ class ManagementApiTest < Minitest::Test
     @tag = SecureRandom.hex(6)
     @admin = User.find_by!(email: ENV.fetch('ZEALOT_ADMIN_EMAIL'))
     @user = User.create!(username: "api-#{@tag}", email: "api-#{@tag}@test.invalid", password: SecureRandom.hex(20), confirmed_at: Time.current)
+    @grant = App.create!(name: "API grant #{@tag}")
+    Collaborator.create!(user: @user, app: @grant, role: 'developer')
+    _, @api_token = PersonalAccessToken.issue!(user: @user, name: 'Test', scopes: %w[api:read api:write])
+    @admin_pat, @admin_token = PersonalAccessToken.issue!(user: @admin, name: @tag, scopes: %w[api:read api:write])
     @groups, @profiles, @apps = [], [], []
     @browser = ActionDispatch::Integration::Session.new(Rails.application)
     @browser.host! ENV.fetch('ZEALOT_DOMAIN')
@@ -13,6 +17,8 @@ class ManagementApiTest < Minitest::Test
   end
 
   def teardown
+    @grant.destroy!
+    @admin_pat.destroy!
     @apps.each { |app| app.reload.destroy! }
     @groups.each { |group| group.reload.destroy! if Group.exists?(group.id) }
     @profiles.each { |profile| profile.reload.destroy! if StorageProfile.exists?(profile.id) }
@@ -21,7 +27,7 @@ class ManagementApiTest < Minitest::Test
 
   def request(method, path, values = {}, user: @admin, **attributes)
     values = values.merge(attributes)
-    @browser.public_send(method, path, params: values, headers: { 'Authorization' => "Bearer #{user.token}" }, as: :json)
+    @browser.public_send(method, path, params: values, headers: { 'Authorization' => "Bearer #{user == @admin ? @admin_token : @api_token}" }, as: :json)
     @browser.response
   end
 

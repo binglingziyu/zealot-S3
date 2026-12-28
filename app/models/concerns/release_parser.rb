@@ -52,7 +52,7 @@ module ReleaseParser
   def relates_to_devices(parser)
     # Parse UDID list for iOS adhoc app
     if parser.platform == AppInfo::Platform::IOS &&
-       parser.release_type == AppInfo::IPA::ExportType::ADHOC && 
+       parser.release_type == AppInfo::IPA::ExportType::ADHOC &&
        parser.devices.present?
 
       parser.devices.each do |udid|

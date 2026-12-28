@@ -61,7 +61,7 @@ module UploadSessionActions
       release_id: value.release_id, debug_file_id: value.debug_file_id,
       app_id: value.app_id,
       qrcode_url: value.state_ready? ? value.release&.qrcode_url : nil,
-      result_path: value.state_ready? ? (value.release ? channel_release_path(value.channel, value.release) : debug_file_path(value.debug_file)) : nil,
+      result_path: value.state_ready? ? (value.release ? channel_release_path(value.channel, value.release) : app_debug_file_path(value.app, value.debug_file)) : nil,
       release_url: value.state_ready? ? value.release&.release_url : nil,
       install_url: value.state_ready? ? value.release&.install_url : nil }, status: status
   end

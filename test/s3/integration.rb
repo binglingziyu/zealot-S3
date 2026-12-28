@@ -14,13 +14,15 @@ class S3IntegrationTest < Minitest::Test
     @app = App.create!(name: "S3 integration #{SecureRandom.hex(4)}")
     @user = User.find_by!(email: ENV.fetch('ZEALOT_ADMIN_EMAIL'))
     @app.create_owner(@user)
+    @test_pat, @test_token = PersonalAccessToken.issue!(user: @user, name: SecureRandom.hex(8), scopes: %w[api:read api:write])
     scheme = @app.schemes.create!(name: 'S3')
-    @channel = scheme.channels.create!(name: 'Linux', device_type: 'linux', bundle_id: '*')
+    @channel = scheme.channels.create!(name: 'Linux', share_mode: 'public', device_type: 'linux', bundle_id: '*')
     @payload = File.join(@dir, 'test.zip')
     Zip::File.open(@payload, create: true) { |zip| zip.get_output_stream('test.txt') { |f| f.write('S3 integration payload') } }
   end
 
   def teardown
+    @test_pat&.destroy!
     @app&.destroy!
     FileUtils.rm_rf(@dir)
   end
@@ -30,7 +32,7 @@ class S3IntegrationTest < Minitest::Test
     session.host! ENV.fetch('ZEALOT_DOMAIN')
     session.https!
     session.post('/api/apps/upload', params: {
-      token: @user.token, channel_key: @channel.key,
+      token: @test_token, channel_key: @channel.key,
       file: Rack::Test::UploadedFile.new(path, 'application/octet-stream')
     })
     assert_equal 201, session.response.status, session.response.body[0, 1000]
@@ -95,7 +97,7 @@ class S3IntegrationTest < Minitest::Test
     session = ActionDispatch::Integration::Session.new(Rails.application)
     session.host! ENV.fetch('ZEALOT_DOMAIN')
     session.https!
-    [release.download_url, Rails.application.routes.url_helpers.filename_download_release_url(release, release.download_filename)].each do |url|
+    [release.download_url, Rails.application.routes.url_helpers.filename_download_release_url(nil, release, release.download_filename)].each do |url|
       session.get(url)
       assert_equal 302, session.response.status
       refute_includes session.response.location, 'X-Amz-Signature'
@@ -135,12 +137,8 @@ class S3IntegrationTest < Minitest::Test
     session.host! ENV.fetch('ZEALOT_DOMAIN')
     session.https!
     session.get('/api/debug_files/download', params: {
-      channel_key: @channel.key, release_version: '1.0', build_version: '2'
+      token: @test_token, channel_key: @channel.key, release_version: '1.0', build_version: '2'
     })
-    assert_equal 302, session.response.status
-    session.follow_redirect!
-    assert_equal 302, session.response.status
-    session.follow_redirect!
     assert_equal 302, session.response.status
     object_url = URI(session.response.location)
     assert_equal 'zealot-s3-test-store', object_url.host

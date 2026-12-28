@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 class Download::ReleasesController < ApplicationController
+  skip_before_action :authenticate_tenant_user!
   before_action :set_release
   before_action :check_download_access
 
@@ -22,6 +23,7 @@ class Download::ReleasesController < ApplicationController
     end
 
     headers['Content-Length'] = @release.file.size
+    response.headers['X-Accel-Buffering'] = 'no'
     send_file @release.file.path,
               filename: @release.download_filename,
               disposition: 'attachment'

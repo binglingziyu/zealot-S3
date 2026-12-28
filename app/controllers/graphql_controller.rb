@@ -1,7 +1,9 @@
 # frozen_string_literal: true
 
 class GraphqlController < ApplicationController
-  before_action :validate_bearer_token!
+  skip_before_action :authenticate_tenant_user!
+  skip_before_action :verify_authenticity_token, only: :execute
+  prepend_before_action :validate_bearer_token!
 
   def execute
     variables = prepare_variables(params[:variables])
@@ -9,6 +11,8 @@ class GraphqlController < ApplicationController
     operation_name = params[:operationName]
     context = {
       current_user: current_user,
+      current_org: current_org,
+      current_api_token: @current_api_token
     }
     result = ZealotSchema.execute(query, variables: variables, context: context, operation_name: operation_name)
     render json: result
@@ -19,11 +23,27 @@ class GraphqlController < ApplicationController
 
   private
 
-  # Validate Bearer token is present and valid
+  # Validate Bearer token is present, valid, and carries the required GraphQL scope
   def validate_bearer_token!
-    return if validated_token.present?
+    result = PersonalAccessToken.authenticate(
+      extract_bearer_token,
+      required_scope: required_graphql_scope
+    )
 
-    render json: { errors: [{ message: 'Unauthorized' }] }, status: :unauthorized
+    if result.unauthorized?
+      render json: { errors: [{ message: 'Unauthorized' }] }, status: :unauthorized
+      return
+    end
+
+    if result.forbidden?
+      render json: { errors: [{ message: 'Forbidden' }] }, status: :forbidden
+      return
+    end
+
+    @current_user = result.user
+    @current_api_token = result.token
+    Current.user = @current_user
+    Current.api_token = @current_api_token
   end
 
   # Handle variables in form data, JSON body, or a blank value
@@ -54,16 +74,30 @@ class GraphqlController < ApplicationController
   end
 
   def current_user
-    @current_user ||= validated_token
+    @current_user
   end
 
-  def validated_token
-    auth_value = request.authorization
-    return unless auth_value&.downcase&.start_with?('bearer')
+  def extract_bearer_token
+    auth_value = request.authorization.to_s
+    return unless auth_value.match?(/\ABearer\s+/i)
 
-    token = auth_value.split(' ').last
-    return if token.blank?
+    auth_value.sub(/\ABearer\s+/i, '').strip.presence
+  end
 
-    User.find_by(token: token)
+  def required_graphql_scope
+    query = params[:query].to_s
+    return 'graphql:read' if query.blank?
+
+    document = GraphQL.parse(query)
+    operations = document.definitions.grep(GraphQL::Language::Nodes::OperationDefinition)
+    target_ops = if params[:operationName].present?
+                   operations.select { |op| op.name == params[:operationName] }
+                 else
+                   operations
+                 end
+
+    target_ops.any? { |op| op.operation_type == 'mutation' } ? 'graphql:write' : 'graphql:read'
+  rescue GraphQL::ParseError
+    'graphql:read'
   end
 end

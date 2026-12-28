@@ -15,8 +15,8 @@ module Access
         relation.where(channel_id: Channel.where(scheme_id: Scheme.where(app_id: apps).select(:id)).select(:id))
       when 'Metadatum'
         releases = resolve(user, Release).select(:id)
-        related = relation.where(release_id: releases)
-        user ? related.or(relation.where(release_id: nil, user_id: user.id)) : relation.none
+        related = relation.where(release_id: releases).or(relation.where(app_id: apps))
+        user ? related.or(relation.where(release_id: nil, app_id: nil, user_id: user.id)) : relation.none
       else
         raise ArgumentError, "No application scope for #{relation.klass.name}"
       end

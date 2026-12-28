@@ -1,0 +1,24 @@
+- content_for :title do
+  = @title
+- content_for :section_title do
+  = @title
+- if @can_upload
+  - content_for :section_rightpanel do
+    = link_to t('debug_files.index.upload'), new_debug_file_path, class: 'd-btn d-btn-primary'
+
+- if @apps.any?
+  .grid.gap-4 class="md:grid-cols-2"
+    - @apps.each do |app|
+      .card
+        .card-body
+          h3.card-title = link_to app.name, app_debug_files_path(app)
+          - %w[proguard dsym].each do |kind|
+            = link_to app_debug_files_path(app, anchor: kind), class: 'flex justify-between d-link' do
+              span = t("debug_files.index.#{kind}")
+              span = @counts.fetch([app.id, kind == 'proguard' ? 'android' : 'ios'], 0)
+- else
+  .card
+    .card-body
+      p = @can_upload ? t('debug_files.index.not_found.body_html') : t('debug_files.index.not_found.no_upload_target')
+      - unless @can_upload
+        = link_to t('apps.title'), apps_path, class: 'd-link'

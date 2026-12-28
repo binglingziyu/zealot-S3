@@ -1,6 +1,15 @@
-# S3 storage (6.2.2 fork)
+# S3 storage (7.1.0 fork)
 
-This branch extends upstream 6.2.2, the deployed version. It intentionally does not upgrade the application to the fork's develop/7.x branch. It supports private AWS S3 and compatible endpoints including MinIO and OSS's S3 API.
+This branch integrates upstream 7.1.0 with the S3 extensions from 6.2.2. It supports private AWS S3 and compatible endpoints including MinIO and OSS's S3 API.
+
+## Upgrading from the 6.2.2 S3 branch
+
+- The upstream release is [7.1.0](https://github.com/tryzealot/zealot/releases/tag/7.1.0). Build the web and worker services from the same commit using Dockerfile.s3. The image uses Vite and the 7.1.0 Ruby runtime.
+- Drain uploads and jobs. Back up PostgreSQL, encrypted configuration, object storage and mounted files before migrating. Run Rails database migrations once with the new image. Keep the old image and restore the matching database snapshot if reverting.
+- Keep the existing storage profile encryption keys and signing secrets. The upgrade does not move packages or authorize cleanup. Existing versions retain their stored object references.
+- Ordinary API users need a personal access token and developer access. The migration imports existing user tokens. Read-only users cannot use personal access tokens. Service accounts keep their separately managed app grants and rotating credentials.
+- Keep an external GoodJob worker when using the default execution mode. Include the app_parse, webhook and schedule queues as well as the existing S3 maintenance queues.
+- Check a previous download, a new direct upload, a debug archive, a password-protected link and a backup before reopening uploads.
 
 ## Behavior
 
@@ -45,7 +54,7 @@ Permissions: scoped `GetObject`, `PutObject`, `DeleteObject`, `AbortMultipartUpl
 ## Build and deployment
 
 ```sh
-docker build -f Dockerfile.s3 -t zealot-s3:6.2.2-s3 .
+docker build -f Dockerfile.s3 -t zealot-s3:7.1.0-s3 .
 ```
 
 The extension image pins the upstream runtime digest, preserves its compiled frontend assets and installs locked S3 SDK dependencies. The original Dockerfile also builds the full application with this code.

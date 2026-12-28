@@ -1,29 +1,23 @@
 # frozen_string_literal: true
 
 class DashboardsController < ApplicationController
-  before_action :authenticate_user! unless Setting.guest_mode
+  include AppListScope
 
   def index
     @title = t('dashboard.title')
 
     system_analytics
     recently_upload
-
-    # flash.now[:warn] = {
-    #   title: 'warn title',
-    #   message: 'warn warn warn warn warn warn warn warn warn warn',
-    #     delay: 2000
-    # }
-    # flash.now[:notice] = 'Test successful notification message.'
-    # flash.now[:warn] = 'Test warning notification message.'
-    # flash.now[:alert] = 'Test failure notification message.'
   end
 
   private
 
   def recently_upload
-    @releases = policy_scope(Release).page(params.fetch(:page, 1))
-                       .per(params.fetch(:per_page, Setting.per_page)).order(id: :desc)
+    base = Release.joins(channel: :scheme).where(schemes: { app_id: app_list_base_scope.select(:id) })
+
+    @releases = base.page(params.fetch(:page, 1))
+                    .per(params.fetch(:per_page, Setting.per_page))
+                    .order(id: :desc)
   end
 
   def system_analytics
@@ -43,8 +37,14 @@ class DashboardsController < ApplicationController
   def admin_panels
     return unless current_user&.admin?
 
+    user_count = if current_org.respond_to?(:users) && current_org.respond_to?(:persisted?) && current_org.persisted?
+      current_org.users.count
+    else
+      User.count
+    end
+
     @analytics.merge!({
-      users: User.count,
+      users: user_count,
       webhooks: WebHook.count,
       jobs: job_stats,
       disk: disk_usage,
@@ -54,7 +54,7 @@ class DashboardsController < ApplicationController
   def job_stats
     filters = GoodJob::JobsFilter.new(params)
     states = filters.states
-    "#{states["running"]} / #{states.values.sum}"
+    states['running']
   end
 
   def disk_usage

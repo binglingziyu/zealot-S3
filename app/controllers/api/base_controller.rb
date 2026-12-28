@@ -6,15 +6,18 @@ class Api::BaseController < ActionController::API
   include ExceptionHandler
   include UserRole
   include Customize
+  include Organizable
 
   respond_to :json
 
   around_action :switch_locale
   before_action :set_cache_headers
+  after_action :verify_authorized, except: :raise_not_found
 
   rescue_from TypeError, with: :render_unmatched_bundle_id_serror
   rescue_from ActiveRecord::RecordNotFound, with: :render_not_found_entity_response
   rescue_from ActiveRecord::RecordInvalid, with: :record_invalid
+  rescue_from ActiveRecord::RecordNotDestroyed, with: :record_invalid
   rescue_from ActionCable::Connection::Authorization::UnauthorizedError,
               with: :render_unauthorized_user_key
   rescue_from ActiveRecord::RecordNotSaved, ArgumentError, NoMethodError,
@@ -26,13 +29,41 @@ class Api::BaseController < ActionController::API
   rescue_from Zealot::Error::RecordExisted, with: :render_record_existed_error
 
   def validate_user_token
-    token = params[:token].presence || request.authorization.to_s[/\ABearer (.+)\z/i, 1]
-    @current_user = User.find_by(token: token) if token.present?
-    raise ActionCable::Connection::Authorization::UnauthorizedError, t('api.unauthorized_token') unless @current_user&.api_access_active?
+    # Service accounts rotate their own API-only credentials and cannot sign in.
+    raw = extract_api_token
+    if raw.present? && (account = User.find_by(token: raw, service_account: true))
+      return render(json: { error: t('api.unauthorized_token') }, status: :unauthorized) unless account.api_access_active?
+
+      Current.user = @current_user = account
+      Current.organization = resolve_organization
+      return
+    end
+
+    result = PersonalAccessToken.authenticate(
+      raw,
+      required_scope: required_api_scope
+    )
+
+    if result.unauthorized?
+      render json: { error: t('api.unauthorized_token') }, status: :unauthorized
+      return
+    end
+
+    if result.forbidden?
+      render json: { error: t('api.forbidden_scope') }, status: :forbidden
+      return
+    end
+
+    @current_user = result.user
+    @current_api_token = result.token
+    Current.user = @current_user
+    Current.api_token = @current_api_token
+    Current.organization = resolve_organization
   end
 
   def validate_channel_key
     validate_user_token unless current_user
+    return if performed?
     @channel = Channel.find_by(key: params[:channel_key])
     raise ActionCable::Connection::Authorization::UnauthorizedError, t('api.unauthorized_channel_key') unless @channel
     authorize @channel, :show?
@@ -98,13 +129,26 @@ class Api::BaseController < ActionController::API
 
   private
 
+  def extract_api_token
+    auth_header = request.authorization.to_s
+    if auth_header.match?(/\ABearer\s+/i)
+      return auth_header.sub(/\ABearer\s+/i, '').strip
+    end
+
+    params[:token].to_s.strip.presence
+  end
+
+  def required_api_scope
+    (request.get? || request.head?) ? 'api:read' : 'api:write'
+  end
+
   # overwrite
   def respond_with_error(code, e, **body)
     logger_error e
     body[:error] ||= e.message
     if Rails.env.development?
       body[:debug] = { class: e.class }
-      body[:debug][:params] = request.filtered_parameters
+      body[:debug][:params] = params
       body[:debug][:backtrace] = e.backtrace if e.backtrace.present?
     end
 

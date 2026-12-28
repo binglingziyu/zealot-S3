@@ -3,6 +3,7 @@
 class Api::DebugFiles::DownloadController < Api::BaseController
   before_action :validate_channel_key
   before_action :set_app
+  skip_after_action :verify_authorized, only: :show
 
   # GET /api/debug_files/download
   def show
@@ -13,7 +14,7 @@ class Api::DebugFiles::DownloadController < Api::BaseController
     if both_version?(release_version, build_version)
       search_by_both_version(release_version, build_version, order)
     elsif release_version?(release_version, build_version)
-      search_by_releaes_version(release_version, order)
+      search_by_release_version(release_version, order)
     else
       search_by_device_type(order)
     end
@@ -49,7 +50,7 @@ class Api::DebugFiles::DownloadController < Api::BaseController
                       .first
   end
 
-  def search_by_releaes_version(release_version, order)
+  def search_by_release_version(release_version, order)
     @debug_file = @app.debug_files
                       .where(release_version: release_version)
                       .order(order => :desc)

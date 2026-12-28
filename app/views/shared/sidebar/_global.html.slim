@@ -1,0 +1,5 @@
+.d-divider class="my-1 w-full self-center max-w-7 flex pb-2 d-is-drawer-open:hidden"
+
+li class="d-menu-title mt-2 font-bold text-md pb-2 d-is-drawer-close:hidden" = t('layouts.toolbox_section')
+= sidebar_link_to 'fa-solid fa-layer-group', teardowns_path, text: t('teardowns.title')
+= sidebar_link_to 'fa-solid fa-eye', udid_index_path, text: t('udid.title')

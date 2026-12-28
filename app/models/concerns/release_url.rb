@@ -8,9 +8,15 @@ module ReleaseUrl
     attr_accessor :public_install_link, :public_install_user
   end
 
+  def default_url_options
+    opts = super rescue {}
+    opts = opts.is_a?(Hash) ? opts : {}
+    opts.merge(org_slug: organization_slug_for_url)
+  end
+
   def download_url
     return public_install_download_url(public_install_link.path, id) if public_install_link
-    download_release_url(id)
+    download_release_url(self, org_slug: organization_slug_for_url)
   end
 
   def install_url
@@ -22,7 +28,7 @@ module ReleaseUrl
       return "itms-services://?action=download-manifest&url=#{ERB::Util.url_encode(url)}"
     end
 
-    options = {}
+    options = { org_slug: organization_slug_for_url }
     if file.remote_storage?
       options[:ticket] = signed_id(expires_in: file.file.stored_object&.storage_profile&.url_expires_in || Zealot::Storage::S3.expires_in, purpose: s3_install_purpose)
     end
@@ -35,10 +41,26 @@ module ReleaseUrl
   end
 
   def release_url
-    friendly_channel_release_url(channel, self)
+    friendly_channel_release_url(channel, self, org_slug: organization_slug_for_url)
   end
 
-  def qrcode_url(size = :thumb)
-    channel_release_qrcode_url(channel, self, size: size)
+  def qrcode_url(**options)
+    opts = { org_slug: organization_slug_for_url }.merge(options)
+    channel_release_qrcode_url(channel, self, **opts)
+  end
+
+  private
+
+  def organization_slug_for_url
+    return unless defined?(Zealot::Pro) && app.respond_to?(:organization)
+
+    org = app.organization
+    return if org.nil? || org.slug.blank?
+    return if org.respond_to?(:default?) && org.default?
+    return unless Zealot::Pro.enabled?(:multi_org)
+
+    org.slug
+  rescue StandardError
+    nil
   end
 end

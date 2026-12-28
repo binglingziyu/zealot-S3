@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 class Api::GroupsController < Api::BaseController
   before_action :validate_user_token
+  # Index is restricted by the membership scope.
+  skip_after_action :verify_authorized, only: :index
   before_action :set_group, except: %i[index create]
 
   def index

@@ -1,25 +1,32 @@
 # frozen_string_literal: true
 
 class UserPolicy < ApplicationPolicy
-
   def index?
-    admin?
+    unscoped_system_admin?
   end
 
   def show?
-    admin?
+    unscoped_system_admin?
+  end
+
+  def new?
+    unscoped_system_admin?
   end
 
   def create?
-    admin?
+    unscoped_system_admin?
+  end
+
+  def edit?
+    unscoped_system_admin?
   end
 
   def update?
-    admin?
+    unscoped_system_admin?
   end
 
   def destroy?
-    admin?
+    unscoped_system_admin?
   end
 
   def me?
@@ -27,23 +34,32 @@ class UserPolicy < ApplicationPolicy
   end
 
   def search?
-    admin?
+    unscoped_system_admin?
   end
 
   def lock?
-    admin?
+    unscoped_system_admin?
   end
 
   def unlock?
-    admin?
+    unscoped_system_admin?
   end
 
   def resend_confirmation?
-    admin?
+    unscoped_system_admin?
   end
+
   class Scope < Scope
     def resolve
+      return scope.none if Current.api_token&.app_scoped?
+
       scope.all
     end
+  end
+
+  private
+
+  def unscoped_system_admin?
+    !api_token_app_scoped? && system_admin?
   end
 end

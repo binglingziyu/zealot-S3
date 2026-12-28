@@ -17,7 +17,7 @@ class PublicLink < ApplicationRecord
     routes = Rails.application.routes.routes.filter_map do |route|
       route.path.spec.to_s.match(%r{\A/([a-zA-Z0-9_-]+)(?:/|\(|\z)})&.captures&.first
     end
-    (RESERVED + routes).any? { |name| name.casecmp?(path.to_s) }
+    (RESERVED + routes + Zealot::Slug.reserved_words.map(&:to_s)).any? { |name| name.casecmp?(path.to_s) }
   end
 
   def self.available?(path, target: nil)

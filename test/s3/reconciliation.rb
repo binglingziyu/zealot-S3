@@ -1,8 +1,9 @@
 require 'minitest/autorun'
-require 'minitest/mock'
+require_relative 'stub_method'
 raise 'Disposable bucket required' unless ENV.fetch('ZEALOT_S3_BUCKET').start_with?('zealot-test-')
 
 class ReconciliationTest < Minitest::Test
+  include StubMethod
   def setup
     @tag = SecureRandom.hex(6)
     @profile = StorageProfile.create!(name: "Reconcile #{@tag}", endpoint: ENV.fetch('ZEALOT_S3_ENDPOINT'),
@@ -125,7 +126,7 @@ class ReconciliationTest < Minitest::Test
     retryable = Uploads::Multipart.initiate(user: @user, channel: @channel, filename: 'retry.bin', byte_size: 5, idempotency_key: "retry-#{@tag}")
     retryable.update_columns(state: 'failed', attempts: 2, heartbeat_at: 10.minutes.ago, updated_at: 10.minutes.ago)
     scheduled = []
-    ProcessUploadJob.stub(:perform_later, ->(id) { scheduled << id }) { ReconcileUploadsJob.perform_now }
+    stub_method(ProcessUploadJob, :perform_later, ->(id) { scheduled << id }) { ReconcileUploadsJob.perform_now }
     assert_equal 'expired', expired.reload.state
     assert_equal 'deleted', expired.stored_object.reload.state
     assert_operator expired.stored_object.purge_after, :>, 36.days.from_now

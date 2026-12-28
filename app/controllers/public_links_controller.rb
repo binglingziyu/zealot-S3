@@ -2,6 +2,7 @@
 
 class PublicLinksController < ApplicationController
   include Qrcode
+  skip_before_action :authenticate_tenant_user!
   before_action :set_link
   rate_limit to: 10, within: 5.minutes, only: :auth,
     by: -> { "#{request.remote_ip}:#{@target&.id || params[:public_slug]}" },
@@ -62,7 +63,7 @@ class PublicLinksController < ApplicationController
   end
 
   def qrcode
-    render qrcode: public_install_url(@link.path), **qrcode_options
+    render_qrcode(public_install_url(@link.path))
   end
 
   def auth

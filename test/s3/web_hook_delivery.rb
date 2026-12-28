@@ -1,8 +1,10 @@
+require_relative 'stub_method'
 require_relative 'multipart'
-require 'minitest/mock'
 raise 'External job mode required' unless GoodJob.configuration.execution_mode == :external
 
 class DeliveryTest < MultipartTest
+  include StubMethod
+
   def setup
     super
     @hook = WebHook.create!(channel_id: @channel.id, url: 'https://unused.invalid/secret', upload_events: 1, download_events: 1)
@@ -50,7 +52,7 @@ class DeliveryTest < MultipartTest
       requests << [JSON.parse(body), headers]
       Struct.new(:status).new(204)
     end
-    Faraday.stub(:post, sender) do
+    stub_method(Faraday, :post, sender) do
       WebHookDeliveryJob.perform_now(delivery.id)
       WebHookDeliveryJob.perform_now(delivery.id)
     end
@@ -64,12 +66,12 @@ class DeliveryTest < MultipartTest
   def test_delivery_uncertainty_manual_retry_csrf_revocation_and_restore
     release = publish
     delivery = WebHookDelivery.find_by!(web_hook: @hook)
-    Faraday.stub(:post, ->(*) { raise Faraday::TimeoutError, 'secret response details' }) do
+    stub_method(Faraday, :post, ->(*) { raise Faraday::TimeoutError, 'secret response details' }) do
       WebHookDeliveryJob.perform_now(delivery.id)
     end
     assert_equal 'uncertain', delivery.reload.state
     assert_equal 'Faraday::TimeoutError', delivery.error_class
-    Faraday.stub(:post, ->(*) { flunk 'Uncertain delivery was automatically resent' }) { WebHookDeliveryJob.perform_now(delivery.id) }
+    stub_method(Faraday, :post, ->(*) { flunk 'Uncertain delivery was automatically resent' }) { WebHookDeliveryJob.perform_now(delivery.id) }
     assert_equal 1, delivery.reload.attempts
 
     Warden.test_mode!
@@ -78,10 +80,10 @@ class DeliveryTest < MultipartTest
     browser.host! ENV.fetch('ZEALOT_DOMAIN')
     browser.https!
     routes = Rails.application.routes.url_helpers
-    browser.get(routes.deliveries_channel_web_hook_path(@channel, @hook))
+    browser.get(routes.deliveries_channel_web_hook_path(nil, @channel, @hook))
     assert_equal 200, browser.response.status
     token = Nokogiri::HTML(browser.response.body).at_css('meta[name="csrf-token"]')['content']
-    retry_url = routes.retry_delivery_channel_web_hook_path(@channel, @hook, delivery_id: delivery.id)
+    retry_url = routes.retry_delivery_channel_web_hook_path(nil, @channel, @hook, delivery_id: delivery.id)
     browser.post(retry_url)
     assert_equal 422, browser.response.status
     browser.post(retry_url, headers: { 'X-CSRF-Token' => token })
@@ -93,12 +95,12 @@ class DeliveryTest < MultipartTest
     grant = Collaborator.create!(app: @app, user: guest, role: :developer)
     revoked = WebHookDelivery.enqueue(event: 'download_events', web_hook: @hook, release: release, user: guest, key: "revoked-#{@tag}")
     grant.destroy!
-    Faraday.stub(:post, ->(*) { flunk 'Revoked user emitted a webhook' }) { WebHookDeliveryJob.perform_now(revoked.id) }
+    stub_method(Faraday, :post, ->(*) { flunk 'Revoked user emitted a webhook' }) { WebHookDeliveryJob.perform_now(revoked.id) }
     assert_equal 'skipped', revoked.reload.state
 
     ENV['ZEALOT_RECOVERY_MODE'] = 'true'
     WebHookDelivery.suppress_before!(Time.current)
-    Faraday.stub(:post, ->(*) { flunk 'Recovery emitted a webhook' }) { WebHookDeliveryJob.perform_now(delivery.id) }
+    stub_method(Faraday, :post, ->(*) { flunk 'Recovery emitted a webhook' }) { WebHookDeliveryJob.perform_now(delivery.id) }
     assert_equal 'skipped', delivery.reload.state
     assert_equal 'RecoverySuppressed', delivery.error_class
   end
