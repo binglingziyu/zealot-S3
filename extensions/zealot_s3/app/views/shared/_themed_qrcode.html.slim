@@ -1,0 +1,5 @@
+- label = t('install_links.qrcode_alt')
+span.themed-qrcode class=('themed-qrcode--compact' if local_assigns[:compact]) data-controller="qrcode" data-qrcode-url-value=url
+  noscript
+    = image_tag fallback, alt: label
+  span data-qrcode-target="canvas" role="img" aria-label=label

@@ -46,3 +46,6 @@ application.register("direct-upload", DirectUploadController)
 
 import PackageMigrationController from "../../../../extensions/zealot_s3/frontend/package_migration_controller"
 application.register("package-migration", PackageMigrationController)
+
+import QrcodeController from "../../../../extensions/zealot_s3/frontend/qrcode_controller"
+application.register("qrcode", QrcodeController)

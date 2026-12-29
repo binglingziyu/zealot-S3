@@ -51,7 +51,7 @@ index e63316f35..45517762c 100644
    end
  end
 diff --git a/app/frontend/javascript/controllers/theme_controller.js b/app/frontend/javascript/controllers/theme_controller.js
-index 39a6cd195..730f095c3 100644
+index 39a6cd195..c1e6d39b8 100644
 --- a/app/frontend/javascript/controllers/theme_controller.js
 +++ b/app/frontend/javascript/controllers/theme_controller.js
 @@ -2,7 +2,9 @@ import { Controller } from "@hotwired/stimulus"
@@ -75,7 +75,7 @@ index 39a6cd195..730f095c3 100644
      this.colorSchemeQuery.addEventListener("change", this.boundColorSchemeChange)
      this.applyTheme()
    }
-@@ -31,18 +37,39 @@ export default class extends Controller {
+@@ -31,18 +37,42 @@ export default class extends Controller {
    }
  
    handleColorSchemeChange() {
@@ -107,6 +107,9 @@ index 39a6cd195..730f095c3 100644
 +      button.setAttribute("aria-checked", String(selected))
 +      button.classList.toggle("d-menu-active", selected)
 +    }
++    this.element.dataset.resolvedAppearance = this.mode === "auto"
++      ? (this.colorSchemeQuery.matches ? "dark" : "light")
++      : this.mode
      this.setZealotThemeMode()
      this.setGoodJobThemeMode()
    }
@@ -117,7 +120,7 @@ index 39a6cd195..730f095c3 100644
      const lightTheme = this.themesValue?.light
      const darkTheme = this.themesValue?.dark
  
-@@ -63,7 +90,7 @@ export default class extends Controller {
+@@ -63,7 +93,7 @@ export default class extends Controller {
    }
  
    setGoodJobThemeMode() {
@@ -267,3 +270,28 @@ index f0dac6461..d419d2bb2 100644
 +  = sidebar_link_to 'fa-solid fa-users', groups_path, text: '应用分组与授权'
 +  - if current_user.admin?
 +    = sidebar_link_to 'fa-solid fa-database', storage_profiles_path, text: '对象存储（S3 / OSS）'
+diff --git a/app/views/releases/sidebar/_qrcode.html.slim b/app/views/releases/sidebar/_qrcode.html.slim
+index 602ce4685..87f6a5871 100644
+--- a/app/views/releases/sidebar/_qrcode.html.slim
++++ b/app/views/releases/sidebar/_qrcode.html.slim
+@@ -5,5 +5,5 @@
+       = t('releases.show.qrcode')
+   .card-body class="rounded-none p-0"
+     div class="flex justify-center w-full p-4"
+-      = app_qrcode_tag(@release)
++      == render 'shared/themed_qrcode', url: friendly_channel_release_url(@release.channel, @release), fallback: channel_release_qrcode_path(@release.channel, @release, size: :lg, theme: :light, format: :svg)
+   .card-footer.text-center = t('releases.show.scan_qrcode_with_any_supported_app')
+diff --git a/app/views/udid/index.html.slim b/app/views/udid/index.html.slim
+index 7efee838f..ecdac94fc 100644
+--- a/app/views/udid/index.html.slim
++++ b/app/views/udid/index.html.slim
+@@ -15,8 +15,7 @@ div[
+   .card
+     .card-body.gap-6 data-udid-target="qrcode"
+       .flex.justify-center.w-full.relative
+-        .d-skeleton.size-80 data-udid-target="skeleton"
+-        .hidden data-udid-target="imageUrl" = install_qrcode_image_tag
++        == render 'shared/themed_qrcode', url: udid_index_url, fallback: qrcode_udid_index_path(size: :md, theme: :light, format: :svg)
+       .opacity-60.text-center.items-center data-udid-target="tip" = t('.apple_tip')
+     .card-footer.p-0 data-udid-target="install"
+       = link_to t('.fetch_udid'), install_udid_index_path, class: 'd-btn d-btn-success d-btn-lg w-full rounded-t-none'

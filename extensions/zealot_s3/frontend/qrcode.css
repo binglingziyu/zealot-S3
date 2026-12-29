@@ -1,0 +1,25 @@
+/* Keep the four-module quiet zone opaque, even on custom DaisyUI palettes. */
+.themed-qrcode {
+  display: block;
+  width: min(100%, 22rem);
+  margin-inline: auto;
+  color: #101828;
+  --qr-paper: #fff;
+  --qr-finder: #183966;
+}
+
+.themed-qrcode--compact { width: min(100%, 15rem); }
+
+[data-resolved-appearance="dark"] .themed-qrcode {
+  color: #f8fafc;
+  --qr-paper: #0b1220;
+  --qr-finder: #badaff;
+}
+
+.themed-qrcode svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--qr-paper);
+  border-radius: 1rem;
+}

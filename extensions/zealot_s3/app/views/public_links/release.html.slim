@@ -24,5 +24,6 @@
     .d-card.bg-base-100.shadow
       .d-card-body.p-4.text-center
         h2.text-lg.font-semibold = t('install_links.scan')
-        = image_tag public_install_qrcode_path(@link.path, size: :large), alt: t('install_links.qrcode_alt'), width: 240, height: 240, class: 'mx-auto max-w-full my-3'
+        .my-3
+          == render 'shared/themed_qrcode', url: public_install_url(@link.path), fallback: public_install_qrcode_path(@link.path, size: :large), compact: true
         p.opacity-70 = t('install_links.scan_hint')
