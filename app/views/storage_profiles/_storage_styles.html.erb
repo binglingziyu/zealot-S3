@@ -1,0 +1,73 @@
+<% content_for :header_tags do %>
+  <style data-turbo-track="dynamic">
+    .storage-page {
+      container: storage / inline-size;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      --storage-line: color-mix(in srgb, currentColor 14%, transparent);
+    }
+    .storage-toolbar, .storage-actions, .storage-save {
+      display: flex;
+      align-items: center;
+      gap: .625rem;
+    }
+    .storage-toolbar { justify-content: space-between; margin-bottom: 1rem; }
+    .storage-page .d-btn { white-space: nowrap; min-height: 2.75rem; flex-shrink: 0; }
+    .storage-list {
+      width: 100%;
+      table-layout: fixed;
+      text-align: left;
+      font-size: .925rem;
+    }
+    .storage-list :is(th, td) { padding: 1rem .625rem; vertical-align: middle; }
+    .storage-list tr { border-bottom: 1px solid var(--storage-line); }
+    .storage-list thead { font-size: .875rem; opacity: .7; }
+    .storage-list thead th:last-child { width: 17rem; }
+    .storage-list thead th:nth-child(4) { width: 8rem; }
+    .storage-list tbody th span:first-child { display: block; font-size: 1rem; }
+    .storage-actions .d-btn { padding-inline: .75rem; }
+    .storage-editor { background: var(--color-base-100); border: 1px solid var(--storage-line); border-radius: .875rem; padding: 1.25rem; }
+    .storage-editor :is(fieldset, label, input, select, .storage-grid > div) { min-width: 0; max-width: 100%; }
+    .storage-editor :is(label, legend, .d-label) { white-space: normal; line-height: 1.5; }
+    .storage-editor :is(.d-input, .d-select) { width: 100%; font-size: 1rem; min-height: 2.75rem; }
+    .storage-editor fieldset { padding: 0; margin-bottom: 1.25rem; }
+    .storage-editor legend { font-weight: 600; font-size: 1rem; margin-bottom: .75rem; }
+    .storage-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1rem; align-items: end; }
+    .storage-choice { display: flex; align-items: center; gap: .75rem; min-height: 2.75rem; cursor: pointer; padding-block: .375rem; }
+    .storage-choice .d-checkbox { flex: none; }
+    .storage-grants { align-items: start; }
+    .storage-grants fieldset { margin: 0; }
+    .storage-options { max-height: 15rem; overflow-y: auto; border: 1px solid var(--storage-line); border-radius: .625rem; padding: .25rem .75rem; }
+    .storage-options .storage-choice + .storage-choice { border-top: 1px solid var(--storage-line); }
+    .storage-save { margin-top: 1.25rem; }
+    @container storage (max-width: 54rem) {
+      .storage-list, .storage-list tbody { display: block; }
+      .storage-list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .storage-list tr {
+        display: block;
+        margin-bottom: 1rem;
+        padding: 1rem;
+        background: var(--color-base-100);
+        border: 1px solid var(--storage-line);
+        border-radius: .875rem;
+      }
+      .storage-list tbody th { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: 0 0 .75rem; }
+      .storage-list .d-badge { flex: none; white-space: nowrap; }
+      .storage-list td { display: block; padding: 0; }
+      .storage-list td[data-label] { display: grid; grid-template-columns: 4.25rem minmax(0,1fr); padding-block: .25rem; }
+      .storage-list td[data-label]::before { content: attr(data-label); opacity: .65; }
+      .storage-actions { display: grid; grid-template-columns: 1fr 1.5fr 1fr; gap: .5rem; margin-top: 1rem; padding-top: .875rem; border-top: 1px solid var(--storage-line); }
+      .storage-actions .d-btn { width: 100%; padding-inline: .25rem; }
+    }
+    @container storage (max-width: 39rem) {
+      .storage-toolbar { flex-direction: column; align-items: stretch; }
+      .storage-editor { padding: 1rem; }
+      .storage-grid { grid-template-columns: minmax(0,1fr); }
+      .storage-save { display: grid; grid-template-columns: 2fr 1fr; }
+    }
+    @container storage (max-width: 16rem) {
+      .storage-actions, .storage-save { grid-template-columns: minmax(0,1fr); }
+      .storage-list tbody th { flex-wrap: wrap; }
+    }
+  </style>
+<% end %>

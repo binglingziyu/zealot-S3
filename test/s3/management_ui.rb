@@ -68,6 +68,37 @@ class ManagementUiTest < Minitest::Test
     assert_equal 403, @session.response.status
   end
 
+  def test_storage_cards_and_grant_checkboxes_round_trip
+    @group = Group.create!(name: "Group #{@tag}")
+    @app = App.create!(name: "App #{@tag}")
+    @profile = StorageProfile.create!(name: "Store-#{@tag}-#{'x' * 100}", region: 'auto',
+      bucket: "long-#{'b' * 55}", provider: 'r2', endpoint: 'https://example.r2.cloudflarestorage.com')
+    @profile.credentials = { access_key_id: 'fake-ui-access', secret_access_key: 'fake-ui-secret' }
+    @profile.save!
+    csrf('/storage_profiles')
+    doc = Nokogiri::HTML(@session.response.body)
+    assert_includes doc.css('head style').text, '@container storage'
+    row = doc.css('.storage-list tbody tr').find { |tr| tr.text.include?(@profile.name) }
+    assert_equal @profile.bucket, row.at_css('td[data-label="Bucket"]').text
+    assert_equal 3, row.css('.storage-actions .d-btn').size
+    path = "/storage_profiles/#{@profile.id}"
+    token = csrf("#{path}/edit")
+    @session.patch(path, params: { authenticity_token: token, storage_profile: {
+      group_ids: ['', @group.id], app_ids: ['', @app.id], access_key_id: '', secret_access_key: '', session_token: ''
+    } })
+    assert_equal 302, @session.response.status
+    token = csrf("#{path}/edit")
+    doc = Nokogiri::HTML(@session.response.body)
+    assert doc.at_css("#storage_profile_group_ids_#{@group.id}[checked]")
+    assert doc.at_css("#storage_profile_app_ids_#{@app.id}[checked]")
+    assert_equal 2, doc.css('.storage-grants input[type=hidden]').size
+    assert_empty doc.css('.storage-grants select[multiple]')
+    @session.patch(path, params: { authenticity_token: token, storage_profile: { group_ids: [''], app_ids: [''] } })
+    assert_equal 302, @session.response.status
+    assert_empty @profile.reload.storage_grants
+    assert_equal 'fake-ui-secret', @profile.credentials.fetch('secret_access_key')
+  end
+
   def test_management_post_requires_csrf_token
     @session.get('/groups/new')
     @session.post('/groups', params: { group: { name: "Forged #{@tag}" } })
