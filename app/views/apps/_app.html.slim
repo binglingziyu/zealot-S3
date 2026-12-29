@@ -2,7 +2,7 @@
   li class="d-list-row items-center hover:bg-base-200"
     .flex-shrink-0
       = link_to app_path(app), data: { turbo_frame: '_top' } do
-        = app_icon(app.recently_release)
+        = app_icon(app.recently_release, alt: app.name)
     div class="min-w-0"
       div class="flex items-center gap-2"
         = link_to app.name, app_path(app), class: 'min-w-0 truncate text-lg font-bold', title: app.name, data: { turbo_frame: '_top' }

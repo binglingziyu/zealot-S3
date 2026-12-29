@@ -20,20 +20,6 @@ div class="d-navbar border-base-300 border-b shadow-none transition-colors"
           li role="none"
             button type="button" role="menuitemradio" data-theme-target="choice" data-action="theme#changeAppearance" data-appearance=mode
               = label
-    - unless devise_page?
-      - if user_signed_in?
-        = link_to modal_path('sponsor'), class: 'd-btn d-btn-soft d-btn-circle s-9', aria: { label: t('layouts.donate') }, data: { turbo_stream: true } do
-          i.fa-regular.fa-heart.text-red-500
-      - else
-        / Mobile: circle button
-        .md:hidden
-          = link_to modal_path('sponsor'), class: 'd-btn d-btn-soft d-btn-circle s-9', aria: { label: t('layouts.donate') }, data: { turbo_stream: true } do
-            i.fa-regular.fa-heart.text-red-500
-        / Desktop: default button with text
-        .hidden.md:block
-          = link_to modal_path('sponsor'), class: 'd-btn d-btn-soft', data: { turbo_stream: true } do
-            i.fa-regular.fa-heart.text-red-500
-            = t('layouts.donate')
     - if user_signed_in?
       div class="d-dropdown d-dropdown-end"
         div class="d-btn d-btn-ghost d-btn-circle d-avatar d-avatar-placeholder" tabindex="0" role="button" aria-label=current_user.username

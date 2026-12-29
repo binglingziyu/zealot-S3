@@ -1,8 +1,10 @@
 require 'minitest/autorun'
-require 'minitest/mock'
+require_relative 'stub_method'
 raise 'Disposable bucket required' unless ENV.fetch('ZEALOT_S3_BUCKET').start_with?('zealot-test-')
 
 class LocalDownloadTest < Minitest::Test
+  include StubMethod
+
   def setup
     @maximum = ENV['ZEALOT_PARSER_MAX_FILE_BYTES']
     @pattern = Rails.root.join("tmp/zealot-object-*-#{Process.pid}-*").to_s
@@ -82,8 +84,8 @@ class LocalDownloadTest < Minitest::Test
     Tempfile.create('parser-cleanup-test') do |file|
       file.write(SecureRandom.hex(32))
       file.flush
-      AppInfo.stub(:parse, parser) do
-        error = assert_raises(RuntimeError) { TeardownService.new(file.path).send(:process) }
+      stub_method(AppInfo, :parse, ->(*) { parser }) do
+        error = assert_raises(RuntimeError) { TeardownService.new(file.path).send(:process, nil) }
         assert_equal 'Broken archive metadata', error.message
       end
     end

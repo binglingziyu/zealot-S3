@@ -1,5 +1,7 @@
 > **S3 storage fork**: This branch adds private S3/MinIO/OSS storage and signed direct downloads to Zealot 7.1.0. See [configuration, migration and deployment](docs/s3-storage.md) and [integration tests](test/s3/README.md). Build with `Dockerfile.s3`. Default local filesystem storage remains supported.
 
+[官方版本合并前后的 S3 分叉复检清单](docs/s3-merge-checklist.md)
+
 <div align="center">
   <a href="https://www.producthunt.com/posts/zealot?utm_source=badge-featured&utm_medium=badge&utm_souce=badge-zealot" target="_blank"><img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=322207&theme=light" style="width: 250px; height: 54px" width="250" height="54" alt="Zealot on Product Hunt" /></a>
 

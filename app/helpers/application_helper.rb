@@ -112,6 +112,7 @@ module ApplicationHelper # rubocop:disable Metrics/ModuleLength
     active = active_class(active_path || path) if active.nil?
     active = 'd-menu-active' if active == true
     active = '' if active == false
+    options['aria-current'] = 'page' if active.present?
 
     link_class = "d-is-drawer-close:d-tooltip d-is-drawer-close:d-tooltip-right py-2 #{active} #{link_class}"
     data = { tip: text }.merge(options.delete(:data) || {})
@@ -290,6 +291,9 @@ module ApplicationHelper # rubocop:disable Metrics/ModuleLength
     options[:class] = "d-btn #{options[:class]}"
     base_fontawesome = options.delete(:base_fa) || 'fa-solid'
 
+    if title.blank? && options.dig(:data, :tip).present? && !options.key?('aria-label') && !options.dig(:aria, :label)
+      options['aria-label'] = options.dig(:data, :tip)
+    end
     content = title
     if icon.present?
       content = tag.i(class: "#{base_fontawesome} fa-#{icon}")

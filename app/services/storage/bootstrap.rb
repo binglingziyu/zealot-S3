@@ -8,8 +8,13 @@ module Storage
         apps_without_group: App.where(group_id: nil).count,
         releases_without_object: Release.where(package_object_id: nil).where.not(file: [nil, '']).count,
         debug_files_without_object: DebugFile.where(stored_object_id: nil).where.not(file: [nil, '']).count,
-        legacy_global_developers: User.developers.count
+        legacy_global_developers: User.developers.count,
+        backfill_developers: backfill_developers?
       }
+    end
+
+    def self.backfill_developers?
+      !%w[off false 0].include?(ENV['ZEALOT_LEGACY_DEVELOPER_BACKFILL'].to_s.strip.downcase)
     end
 
     def self.call
@@ -17,6 +22,8 @@ module Storage
       ApplicationRecord.transaction do
         group = Group.find_or_create_by!(name: '未分组')
         App.where(group_id: nil).update_all(group_id: group.id)
+        next unless backfill_developers?
+
         # Preserve existing global developers' access to EXISTING apps only.
         # Future apps require explicit group or application membership.
         User.developers.find_each do |user|

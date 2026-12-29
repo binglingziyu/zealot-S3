@@ -256,6 +256,28 @@ class UnifiedInstallLinksTest < Minitest::Test
     assert_includes response.body, "/install_links/#{@scheme.install_code}/channels/#{@ios.id}"
   end
 
+  def test_fork_navigation_and_channel_links
+    @android.update!(install_alias: "single-#{@tag}")
+    login_as(User.find_by!(email: ENV.fetch('ZEALOT_ADMIN_EMAIL')), scope: :user)
+    ['/apps', '/admin/users'].each do |path|
+      doc = Nokogiri::HTML(get(path).body)
+      assert doc.at_css('main#main-content')
+      assert doc.at_css('a[href="#main-content"]')
+      assert doc.at_css('a[href="/groups"]')
+      assert doc.at_css('a[href="/storage_profiles"]')
+      assert doc.at_css('a[aria-current="page"]')
+      refute doc.at_css('a[href*="sponsor"]')
+      refute_includes doc.css('aside').text, I18n.t('organizations.members.title')
+    end
+    doc = Nokogiri::HTML(get("/#{@android.slug}/overview").body)
+    assert doc.at_css('turbo-frame[data-turbo-action="advance"]')
+    assert doc.at_css('details > summary')
+    assert doc.at_css("a[href='/#{@android.install_alias}']")
+    assert doc.at_css("a[href='/#{@android.slug}']")
+    edit = get("/apps/#{@app.id}/schemes/#{@scheme.id}/channels/#{@android.id}/edit")
+    assert_includes edit.body, 'channel-short-link'
+  end
+
   def test_custom_management_links_and_group_grants
     @scheme.update!(install_alias: "entry-#{@tag}")
     login_as(@user, scope: :user)

@@ -26,5 +26,10 @@ services:
     image: zealot-s3:test
     entrypoint: []
     env_file: test.env
+    environment:
+      ZEALOT_ALLOW_HTTP_STORAGE: 'true'
+      ZEALOT_JOB_EXECUTION_MODE: external
+      ZEALOT_ENABLE_CRON: 'false'
     volumes:
       - ../../test:/app/test:ro
+      - ../../clients:/app/clients:ro

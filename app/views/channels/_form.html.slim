@@ -20,6 +20,10 @@ ruby:
         .mb-3
           label.form-label = t('channels.show.public_link')
           input.d-input.w-full type="text" readonly=true value=public_install_url(channel.preferred_install_path)
+          - if channel.install_alias.present?
+            .mb-3
+              label.form-label for="channel-short-link" = t('install_links.short_link')
+              input#channel-short-link.d-input.w-full type="text" readonly=true value=friendly_channel_releases_url(channel)
       - if params[:action] != 'new'
         = f.input :key, input_html: { disabled: true }
   = f.button :submit

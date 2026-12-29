@@ -18,7 +18,11 @@
         - if channel.share_enabled?
           tr
             td = t('channels.show.public_link')
-            td.break-all = public_install_url(channel.preferred_install_path)
+            td.break-all = link_to public_install_url(channel.preferred_install_path), public_install_path(channel.preferred_install_path), class: 'd-link', target: '_blank', rel: 'noopener', data: { turbo: false }
+          - if channel.install_alias.present?
+            tr
+              td = t('install_links.short_link')
+              td.break-all = link_to friendly_channel_releases_url(channel), friendly_channel_releases_path(channel), class: 'd-link', target: '_blank', rel: 'noopener', data: { turbo: false }
       tr
         td class="font-bold opacity-60" = t('channels.show.match_rule', value: channel.bundle_id == '*' ? t('channels.show.wildmatch') : '')
         td class="break-all" = channel.bundle_id

@@ -112,8 +112,8 @@ class WebhookAccessTest < Minitest::Test
   end
 
   def test_standard_payload_uses_supplied_fields_without_a_release_instance
-    rendered = ApplicationController.render(inline: AppWebHookJob.new.send(:default_body), type: :jb,
-      assigns: { ci_url: 'https://ci.invalid/build/1', branch: 'main', source: 'fastlane', release_type: 'adhoc' })
+    rendered = WebHookService::PayloadBuilder.build(nil,
+      { ci_url: 'https://ci.invalid/build/1', branch: 'main', source: 'fastlane', release_type: 'adhoc' })
     value = JSON.parse(rendered)
     assert_equal 'https://ci.invalid/build/1', value['ci_url']
     assert_equal 'main', value['branch']

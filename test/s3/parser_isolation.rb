@@ -1,7 +1,9 @@
 require_relative 'multipart'
-require 'minitest/mock'
+require_relative 'stub_method'
 
 class ParserIsolationTest < MultipartTest
+  include StubMethod
+
   def setup
     super
     @parser_env = ENV.to_h.select { |key, _| key.start_with?('ZEALOT_PARSER_') }
@@ -78,7 +80,14 @@ class ParserIsolationTest < MultipartTest
   def test_isolated_memory_limit_terminates_an_allocating_child
     ENV['ZEALOT_PARSER_MEMORY_BYTES'] = (128 * 1024**2).to_s
     ENV['ZEALOT_PARSER_TIMEOUT_SECONDS'] = '15'
-    assert_supervisor_failure("values = []; loop { values << 'x' * 10_000_000 }", /exited unsuccessfully/)
+    # Trigger one bounded allocation and distinguish ENOMEM from a boot error.
+    assert_supervisor_failure(<<~RUBY, /exit 42/)
+      begin
+        data = 'x' * (256 * 1024**2)
+      rescue NoMemoryError
+        exit! 42
+      end
+    RUBY
   end
 
   def test_isolated_kernel_file_limit_stops_a_large_write
@@ -122,7 +131,7 @@ class ParserIsolationTest < MultipartTest
   def assert_supervisor_failure(code, pattern)
     process = Uploads::ParserProcess.new('unused')
     Dir.mktmpdir do |scratch|
-      process.stub(:command, [RbConfig.ruby, '-e', code]) do
+      stub_method(process, :command, ->(*) { [RbConfig.ruby, '--disable-yjit', '--disable-gems', '-e', code] }) do
         error = assert_raises(Uploads::ParserProcess::Failed) { process.send(:supervise, scratch, File.join(scratch, 'claim')) }
         assert_match pattern, error.message
       end
