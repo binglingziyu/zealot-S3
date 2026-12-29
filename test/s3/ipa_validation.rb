@@ -59,7 +59,7 @@ class IpaValidationTest < MultipartTest
       path = File.join(dir, 'corrupt.ipa')
       Zip::File.open(path, create: true) do |zip|
         %w[Info.plist _CodeSignature/CodeResources].each do |name|
-          zip.get_output_stream("Payload/Test.app/#{name}", 0o600, nil, nil, Zip::Entry::STORED) { |io| io.write('sample-data') }
+          zip.get_output_stream("Payload/Test.app/#{name}", compression_method: Zip::Entry::STORED) { |io| io.write('sample-data') }
         end
       end
       File.binwrite(path, File.binread(path).sub('sample-data', 'broken-data'))
