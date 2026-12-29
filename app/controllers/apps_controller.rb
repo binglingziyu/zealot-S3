@@ -35,7 +35,6 @@ class AppsController < ApplicationController
     @app = App.new
     assign_organization(@app)
     authorize @app
-    @app.group = policy(@app).creatable_groups.order(:name, :id).first unless current_user.admin?
 
     @app.schemes.build
   end
@@ -55,7 +54,6 @@ class AppsController < ApplicationController
     @app = App.new(app_params)
     assign_organization(@app)
     authorize @app
-    Access::AppSettings.validate!(current_user, @app)
     return render :new, status: :unprocessable_entity unless @app.save
 
     create_owner
@@ -71,10 +69,7 @@ class AppsController < ApplicationController
   def update
     raise_if_app_archived!(@app)
 
-    @app.assign_attributes(app_params)
-    Access::AppSettings.validate!(current_user, @app)
-    return render :edit, status: :unprocessable_entity unless @app.save
-    AuditEvent.record!(user: current_user, action: 'app.update', subject: @app)
+    @app.update(app_params)
     respond_to do |format|
       format.html { redirect_to apps_path }
       format.turbo_stream
@@ -204,8 +199,8 @@ class AppsController < ApplicationController
   end
 
   def process_scheme_and_channel
-    @schemes = app_params.delete(:scheme_attributes).to_h.fetch('name', []).reject(&:empty?)
-    @channels = app_params.delete(:channel_attributes).to_h.fetch('name', []).reject(&:empty?)
+    @schemes = app_params.delete(:scheme_attributes)[:name].reject(&:empty?)
+    @channels = app_params.delete(:channel_attributes)[:name].reject(&:empty?)
   end
 
   def assign_organization(app)
@@ -222,7 +217,7 @@ class AppsController < ApplicationController
   def app_params
     @app_params ||= params.require(:app)
                           .permit(
-                            :name, :group_id, :storage_profile_id, :inherit_group_permissions,
+                            :name,
                             scheme_attributes: { name: [] },
                             channel_attributes: { name: [] },
                           )

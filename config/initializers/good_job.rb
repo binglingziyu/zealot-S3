@@ -5,8 +5,7 @@ Rails.application.configure do
   config.good_job.preserve_job_records = true
   config.good_job.retry_on_unhandled_error = false
   config.good_job.on_thread_error = ->(exception) { Rails.error.report(exception) }
-  isolated = ENV['ZEALOT_PARSER_CHILD'] == 'true' || ENV['ZEALOT_RECOVERY_MODE'] == 'true'
-  config.good_job.execution_mode = isolated ? :external : ENV.fetch('ZEALOT_JOB_EXECUTION_MODE', ENV.fetch('GOOD_JOB_EXECUTION_MODE', 'external')).to_sym
+  config.good_job.execution_mode = ENV.fetch('GOOD_JOB_EXECUTION_MODE', 'external').to_sym
   worker_threads = (ENV['ZEALOT_WORKER_CONCURRENCY'] || '5').to_i.clamp(1, nil)
   # With a single worker, keep every queue on that thread so webhooks are not
   # excluded by a zero-thread pool. With multiple workers, reserve one for
@@ -16,7 +15,6 @@ Rails.application.configure do
   else
     '*'
   end
-  config.good_job.queues = ENV['ZEALOT_JOB_QUEUES'] if ENV['ZEALOT_JOB_QUEUES'].present?
   config.good_job.threads = worker_threads
   config.good_job.poll_interval = (ENV['ZEALOT_WORKER_POLL_INTERVAL'] || '30').to_i
   config.good_job.shutdown_timeout = (ENV['ZEALOT_WORKER_SHUTDOWN_TIMEOUT'] || '30').to_i
@@ -26,21 +24,9 @@ Rails.application.configure do
   config.good_job.cleanup_interval_jobs = 1_000
   config.good_job.cleanup_interval_seconds = 10.minutes
 
-  config.good_job.enable_cron = !isolated && ENV.fetch('ZEALOT_ENABLE_CRON', ENV.fetch('GOOD_JOB_ENABLE_CRON', 'true')).casecmp('true').zero?
+  config.good_job.enable_cron = ENV.fetch('GOOD_JOB_ENABLE_CRON', 'true').casecmp('true').zero?
 
   config.good_job.cron = {
-    reconcile_web_hook_deliveries: {
-      cron: '* * * * *', class: 'ReconcileWebHookDeliveriesJob', description: 'Recover pending webhook delivery scheduling without resending uncertain requests'
-    },
-    reconcile_storage: {
-      cron: '35 3 * * *', class: 'ReconcileStorageJob', description: 'Retire orphan objects and abort unknown stale multipart uploads'
-    },
-    reconcile_uploads: {
-      cron: '*/5 * * * *', class: 'ReconcileUploadsJob', description: 'Recover stalled direct uploads'
-    },
-    purge_stored_objects: {
-      cron: '15 4 * * *', class: 'PurgeStoredObjectsJob', description: 'Purge unreferenced objects after the recovery window'
-    },
     sync_apple_devices: {
       cron: '0 0 * * *',
       class: 'SyncAppleDevicesJob',

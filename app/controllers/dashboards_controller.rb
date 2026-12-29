@@ -64,18 +64,23 @@ class DashboardsController < ApplicationController
   end
 
   def user_apps
-    policy_scope(App).count
+    app_list_base_scope.active.count
   end
 
   def user_teardowns
-    Access::RecordScope.resolve(current_user, Metadatum).count
+    scope = org_scope(Metadatum)
+    return scope.count if guest_access_active? || (current_user.present? && policy(Metadatum).update?)
+    return 0 unless current_user
+    return 0 if current_user.guest?
+
+    scope.visible_to(current_user, apps: app_list_base_scope).count
   end
 
   def user_debug_files
-    policy_scope(DebugFile).count
+    DebugFile.where(app_id: app_list_base_scope.select(:id)).count
   end
 
   def app_uploads
-    policy_scope(Release).count
+    Release.joins(channel: :scheme).where(schemes: { app_id: app_list_base_scope.select(:id) }).count
   end
 end

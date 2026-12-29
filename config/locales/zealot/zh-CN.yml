@@ -491,15 +491,6 @@ zh-CN:
     title: 应用渠道
     subtitle: "%{total_scheme} 类型 %{total_channel} 渠道"
     show:
-      share_mode: 公开分享
-      share_password: 分享访问密码
-      share_password_hint: 密码模式必填；留空表示保留现有密码
-      public_link: 公开安装链接
-      no_public_release: 暂无可安装版本
-      share_modes:
-        private: 关闭分享（仅成员）
-        public: 公开访问（无需密码）
-        password: 密码访问
       scheme: :'schemes.title'
       channel: :'channels.title'
       activity: 时间线
@@ -640,10 +631,6 @@ zh-CN:
       release_version_hint: Android 上传时必填
       build_version_hint: Android 上传时必填
     index:
-      not_found:
-        title: 没有发现任何调试文件！
-        body_html: 选择右上角的 <i class="fa-regular fa-plus-square"></i> 上传调试文件
-        no_upload_target: 当前没有你可上传的未归档应用。请先创建应用和渠道，或联系管理员授予应用上传权限。
       upload: 上传调试文件
       upload_with_platform: 上传调试文件 · %{platform}
       uploaded_at: 上传于%{time}前

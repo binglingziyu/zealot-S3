@@ -1,14 +1,13 @@
-- hooks = policy_scope(WebHook).where(id: channel.web_hooks.select(:id))
 input.d-tab[
   name="webhook-tab"
   type="radio"
   checked="true"
-  aria-label="#{t('web_hooks.enable')} (#{hooks.size})"
+  aria-label="#{t('web_hooks.enable')} (#{channel.enabled_web_hooks_count})"
 ]
 div class="d-tab-content bg-base-100 border-base-300 px-5 py-3 overflow-x-auto"
-  - if hooks.size > 0
+  - if channel.enabled_web_hooks_count > 0
     table class="d-table"
-      - hooks.each do |web_hook|
+      - channel.web_hooks.all.each do |web_hook|
         == render 'web_hooks/item', channel: channel, web_hook: web_hook, type: :enabled
   - else
     == render 'web_hooks/not_found'

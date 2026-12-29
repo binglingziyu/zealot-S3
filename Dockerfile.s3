@@ -1,11 +1,15 @@
 ARG NODE_IMAGE=public.ecr.aws/docker/library/node:24-alpine
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS assets
 WORKDIR /assets
+RUN apk add --no-cache git
 RUN npm install --global pnpm@11.25.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY app/ ./app/
-COPY config/vite.json ./config/vite.json
+COPY config/ ./config/
+COPY lib/ ./lib/
+COPY extensions/zealot_s3/ ./extensions/zealot_s3/
+RUN sh extensions/zealot_s3/compat/apply.sh
 COPY vite.config.mts ./
 RUN RAILS_ENV=production pnpm build && test -s public/vite/.vite/manifest.json
 
@@ -13,9 +17,10 @@ FROM ghcr.io/tryzealot/zealot:7.1.0@sha256:0794852cbb93c9f04b50d27d48ebbeb1c0927
 WORKDIR /app
 COPY Gemfile Gemfile.lock ./
 RUN bundle install --jobs 4 --retry 3 && rm -rf vendor/bundle/ruby/4.0.0/cache
-COPY app/ ./app/
-COPY lib/ ./lib/
-COPY config/ ./config/
+COPY --from=assets /assets/app/ ./app/
+COPY --from=assets /assets/lib/ ./lib/
+COPY --from=assets /assets/config/ ./config/
+COPY --from=assets /assets/extensions/ ./extensions/
 COPY db/ ./db/
 COPY bin/parse_upload ./bin/parse_upload
 COPY bin/database_archive ./bin/database_archive

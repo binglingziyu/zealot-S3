@@ -1,9 +1,8 @@
-const { chromium } = require('playwright');
+const { localBrowser } = require('./local.cjs');
 const fs = require('fs');
 (async () => {
   const fixture = JSON.parse(fs.readFileSync('/tmp/zealot-browser-fixture.json'));
-  const browser = await chromium.launch({ channel: 'chrome', headless: true });
-  const page = await browser.newPage({ viewport: { width: 1365, height: 1000 } });
+  const { browser, page } = await localBrowser();
   await page.goto('http://127.0.0.1:18902/users/sign_in');
   await page.locator('#user_email').first().fill('s3-test@zealot.test');
   await page.locator('#user_password').fill('s3-test-admin-password');

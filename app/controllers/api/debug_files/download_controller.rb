@@ -19,14 +19,9 @@ class Api::DebugFiles::DownloadController < Api::BaseController
       search_by_device_type(order)
     end
 
-    return render_not_found unless @debug_file && @debug_file.file.stored_file_exists?
+    return render_not_found unless @debug_file && File.exist?(@debug_file.file.path)
 
-    authorize @debug_file, :download?
-    if @debug_file.file.remote_storage?
-      redirect_to @debug_file.file.signed_download_url(filename: @debug_file.file.identifier), allow_other_host: true, status: :found
-    else
-      send_file @debug_file.file.path, disposition: 'attachment'
-    end
+    redirect_to @debug_file.file_url, status: :found, allow_other_host: true
   end
 
   private

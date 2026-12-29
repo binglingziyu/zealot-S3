@@ -1,0 +1,258 @@
+diff --git a/app/controllers/admin/backups_controller.rb b/app/controllers/admin/backups_controller.rb
+index c1363ae5f..b2f50e040 100644
+--- a/app/controllers/admin/backups_controller.rb
++++ b/app/controllers/admin/backups_controller.rb
+@@ -1,6 +1,8 @@
+ # frozen_string_literal: true
+ 
+ class Admin::BackupsController < ApplicationController
++  before_action :authenticate_user!
++  before_action { raise Pundit::NotAuthorizedError unless current_user.admin? }
+   before_action :set_backup, except: %i[ index new create parse_schedule ]
+ 
+   def index
+@@ -42,6 +44,11 @@ class Admin::BackupsController < ApplicationController
+ 
+   def download_archive
+     backup_file = @backup.find_file(params[:key])
++    if @backup.remote_database?
++      raise ActiveRecord::RecordNotFound unless backup_file
++      response.headers['Cache-Control'] = 'private, no-store'
++      return redirect_to backup_file.url, allow_other_host: true
++    end
+     raise ActiveRecord::RecordNotFound, 'Not found file' unless File.exist?(backup_file)
+ 
+     headers['Content-Length'] = backup_file.size
+@@ -52,6 +59,8 @@ class Admin::BackupsController < ApplicationController
+   def destroy_archive
+     @backup.destroy_directory(params[:key])
+     redirect_to admin_backup_path(@backup), status: :see_other, notice: t('.success', key: @backup.key)
++  rescue ArgumentError => error
++    redirect_to admin_backup_path(@backup), status: :see_other, alert: error.message
+   end
+ 
+   def cancel_job
+@@ -132,7 +141,7 @@ class Admin::BackupsController < ApplicationController
+   def backup_params
+     @backup_params ||= params.require(:backup).permit(
+       :key, :schedule, :max_keeps, :enabled, :notification,
+-      :enabled_database, enabled_apps: []
++      :enabled_database, :storage_profile_id, enabled_apps: []
+     )
+   end
+ end
+diff --git a/app/jobs/backup_job.rb b/app/jobs/backup_job.rb
+index 87a335205..b2ee813dd 100644
+--- a/app/jobs/backup_job.rb
++++ b/app/jobs/backup_job.rb
+@@ -46,6 +46,13 @@ class BackupJob < ApplicationJob
+     @archive_complete = false
+     @user_id = user_id
+     @backup = Backup.find(backup_id)
++    if @backup.remote_database?
++      backup_max_keeps_check
++      update_status('start', total: 100, backup_key: @backup.key)
++      manifest = @backup.remote_service.call
++      update_status('completed', progress: 100, file: File.basename(manifest.fetch('key')))
++      return
++    end
+     @manager = Zealot::Backup::Manager.new(backup_path, logger)
+ 
+     @job = @backup.performing_job(provider_job_id)
+diff --git a/app/models/backup.rb b/app/models/backup.rb
+index 984851eed..d9d71acd5 100644
+--- a/app/models/backup.rb
++++ b/app/models/backup.rb
+@@ -3,6 +3,7 @@
+ require 'pathname'
+ 
+ class Backup < ApplicationRecord
++  belongs_to :storage_profile, optional: true
+   include BackupFile
+ 
+   scope :enabled_jobs, -> { where(enabled: true) }
+@@ -10,6 +11,7 @@ class Backup < ApplicationRecord
+   validates :key, uniqueness: true, on: :create
+   validates :key, :schedule, presence: true
+   validate :correct_schedule
++  validate :fixed_backup_location
+ 
+   before_save :strip_enabled_apps
+ 
+@@ -26,6 +28,7 @@ class Backup < ApplicationRecord
+   end
+ 
+   def find_file(filename)
++    return remote_service.files.find { |file| file.basename == filename.to_s } if remote_database?
+     file = Dir.glob(File.join(backup_path, filename)).first
+     return unless file
+ 
+@@ -33,6 +36,7 @@ class Backup < ApplicationRecord
+   end
+ 
+   def backup_files
++    return remote_service.files if remote_database?
+     Dir.glob(File.join(backup_path, '*.tar')).each_with_object([]) do |file, obj|
+       backup_file = BackupFile.new(file)
+       next unless backup_file.completed?
+@@ -57,6 +61,7 @@ class Backup < ApplicationRecord
+   end
+ 
+   def destroy_directory(name)
++    return remote_service.delete(name) if remote_database?
+     Dir.glob(File.join(backup_path, "#{name}*")).each do |file|
+       FileUtils.rm_rf(file)
+     end
+@@ -69,7 +74,7 @@ class Backup < ApplicationRecord
+     running = unfinished && job.performed_at.present?
+ 
+     if status.present?
+-      destroy_directory(status[:file]) if unfinished && status[:file].present?
++      destroy_directory(status[:file]) if !remote_database? && unfinished && status[:file].present?
+       status.delete unless running
+     end
+     return unless job
+@@ -85,7 +90,14 @@ class Backup < ApplicationRecord
+     @backup_path ||= Rails.root.join(Setting.backup[:path], key)
+   end
+ 
+-  private
++  def remote_database?
++    Zealot::Storage::S3.enabled? && StorageProfile.exists?
++  end
++
++  def remote_service
++    Backups::RemoteDatabase.new(self)
++  end
++
+ 
+   def discard_background_job(job, running:)
+     if running
+@@ -101,6 +113,17 @@ class Backup < ApplicationRecord
+     end
+   end
+ 
++  private
++
++  def fixed_backup_location
++    return unless persisted? && will_save_change_to_storage_profile_id? && storage_profile_id_in_database
++    prefix = StorageProfile.find(storage_profile_id_in_database).key("database-backups/#{id}/")
++    if StoredObject.where(storage_profile_id: storage_profile_id_in_database, kind: 'backup')
++      .where('left(key, ?) = ?', prefix.length, prefix).exists?
++      errors.add(:storage_profile, 'already contains backups; create a new backup schedule to use another location')
++    end
++  end
++
+   def correct_schedule
+     parser = Fugit.do_parse(self.schedule)
+     klass = parser.class
+diff --git a/app/views/admin/backups/_form.html.slim b/app/views/admin/backups/_form.html.slim
+index 77a5d148c..d34878f80 100644
+--- a/app/views/admin/backups/_form.html.slim
++++ b/app/views/admin/backups/_form.html.slim
+@@ -30,11 +30,13 @@
+       .card-header
+         h3.card-title = t('simple_form.labels.backup.schedule_settings')
+       .card-body
+-        = f.input :enabled_apps, as: :check_boxes, collection: all_apps, checked: backup.enabled_apps
+-
+-        fieldset.d-fieldset
+-          = f.label :enabled_database, class: 'd-fieldset-legend'
+-        = f.input :enabled_database, label: t('simple_form.labels.backup.database_switch')
++        - if @backup.remote_database?
++          p = t('remote_database_backup.description')
++          = f.input :storage_profile_id, collection: StorageProfile.order(:name), label: t('remote_database_backup.storage'), include_blank: t('remote_database_backup.default_storage')
++        - else
++          = f.input :enabled_apps, as: :check_boxes, collection: all_apps, checked: @backup.enabled_apps
++          = f.label :enabled_database
++          = f.input :enabled_database, label: t('simple_form.labels.backup.database_switch')
+ 
+   .mt-4.flex.justify-between.items-center
+     = f.button :submit
+diff --git a/lib/zealot/backup/uploads.rb b/lib/zealot/backup/uploads.rb
+index 0ac0b2dd2..60317c88f 100644
+--- a/lib/zealot/backup/uploads.rb
++++ b/lib/zealot/backup/uploads.rb
+@@ -50,6 +50,16 @@ module Zealot::Backup
+     end
+ 
+     def dump(app_ids: nil)
++      if Zealot::Storage::S3.enabled? && !@s3_staging
++        return Dir.mktmpdir('zealot-s3-backup') do |directory|
++          @s3_staging = directory
++          Zealot::Storage::Transfer.export_to(directory, app_ids: app_ids.is_a?(Array) ? app_ids : nil)
++          dump(app_ids: app_ids)
++        ensure
++          @s3_staging = nil
++        end
++      end
++      app_ids = nil if app_ids == :all
+       FileUtils.rm_f(backup_tarball)
+ 
+       logger.debug "Dumping uploads data ... #{uploads_path}"
+@@ -66,24 +76,33 @@ module Zealot::Backup
+     end
+ 
+     def restore
++      if Zealot::Storage::S3.enabled? && !@s3_staging
++        return Dir.mktmpdir('zealot-s3-restore') do |directory|
++          @s3_staging = directory
++          restore
++          Zealot::Storage::Transfer.import_from(directory)
++        ensure
++          @s3_staging = nil
++        end
++      end
+       logger.debug "Restoring uploads data ... "
+ 
+       backup_existing_uploads_dir
+       FileUtils.mkdir_p(uploads_path)
+-      run_pipeline!([%w(gzip -cd), %W(#{tar} #{gzip_args} -C #{uploads_path} -xf -)], in: backup_tarball)
++      run_pipeline!([%w(gzip -cd), %W(#{tar} -C #{uploads_path} -xf -)], in: backup_tarball)
+     end
+ 
+     private
+ 
+     def apps_path(app_ids)
+-      return unless app_ids.is_a?(Array) || app_ids.empty?
++      return unless app_ids.is_a?(Array) && app_ids.any?
+ 
+-      ids = app_ids.select { |app_id| Dir.exist?(File.join(uploads_path, 'apps', "a#{app_id}")) }
+-      return if ids.empty?
+-
+-      ids.map do |id|
+-        File.join('apps', "a#{id}")
+-      end
++      app_ids.flat_map do |id|
++        %w[apps debug_files].filter_map do |kind|
++          relative = File.join(kind, "a#{Integer(id)}")
++          relative if Dir.exist?(File.join(uploads_path, relative))
++        end
++      end.presence
+     end
+ 
+     def archive_tar_cmd(apps_path)
+@@ -125,21 +144,9 @@ module Zealot::Backup
+       raise Zealot::Backup::UploadsError, "Backup failed: #{error}" unless error =~ regex
+     end
+ 
+-    def gzip_args
+-      require 'rbconfig'
+-
+-      # https://www.gnu.org/software/tar/manual/html_node/Unlink-First.html
+-      args = ['--unlink-first']
+-
+-      unless RbConfig::CONFIG['host_os'] =~ /darwin|mac os/
+-        # https://www.gnu.org/software/tar/manual/html_node/Recursive-Unlink.html
+-        args << '--recursive-unlink'
+-      end
+-
+-      args.join(' ')
+-    end
+-
+     def uploads_path
++      return @s3_staging if @s3_staging
++
+       @uploads_path ||= Rails.root.join('public', 'uploads')
+     end
+ 

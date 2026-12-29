@@ -18,6 +18,7 @@ require 'action_cable/engine'
 # Require the gems listed in Gemfile, including any gems
 # you've limited to :test, :development, or :production.
 Bundler.require(*Rails.groups)
+require_relative '../extensions/zealot_s3/lib/zealot_s3/engine'
 
 # Load local vendored Zealot Pro Engine in development if not already loaded as a gem
 unless defined?(Zealot::Pro)

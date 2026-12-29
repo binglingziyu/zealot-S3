@@ -29,18 +29,8 @@ class Api::BaseController < ActionController::API
   rescue_from Zealot::Error::RecordExisted, with: :render_record_existed_error
 
   def validate_user_token
-    # Service accounts rotate their own API-only credentials and cannot sign in.
-    raw = extract_api_token
-    if raw.present? && (account = User.find_by(token: raw, service_account: true))
-      return render(json: { error: t('api.unauthorized_token') }, status: :unauthorized) unless account.api_access_active?
-
-      Current.user = @current_user = account
-      Current.organization = resolve_organization
-      return
-    end
-
     result = PersonalAccessToken.authenticate(
-      raw,
+      extract_api_token,
       required_scope: required_api_scope
     )
 
@@ -62,11 +52,8 @@ class Api::BaseController < ActionController::API
   end
 
   def validate_channel_key
-    validate_user_token unless current_user
-    return if performed?
     @channel = Channel.find_by(key: params[:channel_key])
     raise ActionCable::Connection::Authorization::UnauthorizedError, t('api.unauthorized_channel_key') unless @channel
-    authorize @channel, :show?
   end
 
   def record_invalid(e)
@@ -148,7 +135,7 @@ class Api::BaseController < ActionController::API
     body[:error] ||= e.message
     if Rails.env.development?
       body[:debug] = { class: e.class }
-      body[:debug][:params] = request.filtered_parameters
+      body[:debug][:params] = params
       body[:debug][:backtrace] = e.backtrace if e.backtrace.present?
     end
 

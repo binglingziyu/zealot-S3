@@ -4,6 +4,9 @@
 /vendor/ruby/
 build_info/
 extensions/
+!/extensions/
+/extensions/*
+!/extensions/zealot_s3/
 bundler/
 /storage/
 bin/importmap

@@ -3,7 +3,6 @@
 require 'pathname'
 
 class Backup < ApplicationRecord
-  belongs_to :storage_profile, optional: true
   include BackupFile
 
   scope :enabled_jobs, -> { where(enabled: true) }
@@ -11,7 +10,6 @@ class Backup < ApplicationRecord
   validates :key, uniqueness: true, on: :create
   validates :key, :schedule, presence: true
   validate :correct_schedule
-  validate :fixed_backup_location
 
   before_save :strip_enabled_apps
 
@@ -28,7 +26,6 @@ class Backup < ApplicationRecord
   end
 
   def find_file(filename)
-    return remote_service.files.find { |file| file.basename == filename.to_s } if remote_database?
     file = Dir.glob(File.join(backup_path, filename)).first
     return unless file
 
@@ -36,7 +33,6 @@ class Backup < ApplicationRecord
   end
 
   def backup_files
-    return remote_service.files if remote_database?
     Dir.glob(File.join(backup_path, '*.tar')).each_with_object([]) do |file, obj|
       backup_file = BackupFile.new(file)
       next unless backup_file.completed?
@@ -61,7 +57,6 @@ class Backup < ApplicationRecord
   end
 
   def destroy_directory(name)
-    return remote_service.delete(name) if remote_database?
     Dir.glob(File.join(backup_path, "#{name}*")).each do |file|
       FileUtils.rm_rf(file)
     end
@@ -74,7 +69,7 @@ class Backup < ApplicationRecord
     running = unfinished && job.performed_at.present?
 
     if status.present?
-      destroy_directory(status[:file]) if !remote_database? && unfinished && status[:file].present?
+      destroy_directory(status[:file]) if unfinished && status[:file].present?
       status.delete unless running
     end
     return unless job
@@ -90,14 +85,7 @@ class Backup < ApplicationRecord
     @backup_path ||= Rails.root.join(Setting.backup[:path], key)
   end
 
-  def remote_database?
-    Zealot::Storage::S3.enabled? && StorageProfile.exists?
-  end
-
-  def remote_service
-    Backups::RemoteDatabase.new(self)
-  end
-
+  private
 
   def discard_background_job(job, running:)
     if running
@@ -110,17 +98,6 @@ class Backup < ApplicationRecord
       job.force_discard_job('Cancelled by admin')
     rescue StandardError
       nil
-    end
-  end
-
-  private
-
-  def fixed_backup_location
-    return unless persisted? && will_save_change_to_storage_profile_id? && storage_profile_id_in_database
-    prefix = StorageProfile.find(storage_profile_id_in_database).key("database-backups/#{id}/")
-    if StoredObject.where(storage_profile_id: storage_profile_id_in_database, kind: 'backup')
-      .where('left(key, ?) = ?', prefix.length, prefix).exists?
-      errors.add(:storage_profile, 'already contains backups; create a new backup schedule to use another location')
     end
   end
 

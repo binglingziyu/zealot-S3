@@ -8,23 +8,75 @@ class AppWebHookJob < ApplicationJob
 
   queue_as :webhook
 
-  def perform(event, web_hook, channel, user_id, release_id = nil, test_event: false)
-    return if ENV['ZEALOT_RECOVERY_MODE'] == 'true'
-    release = release_id ? channel.releases.find_by(id: release_id) : channel.releases.last
-    WebHookDelivery.enqueue(event: event, web_hook: web_hook, release: release, user: User.find_by(id: user_id),
-      key: "legacy:#{job_id}:#{web_hook.id}", test_event: test_event)
+  retry_on Faraday::Error, wait: :exponentially_longer, attempts: 3 do |job, error|
+    job.send(:handle_webhook_failure, error)
   end
 
-  def render_payload(event:, web_hook:, release:, user:)
+  def perform(event, web_hook, release_or_channel, user_id = nil)
     @event = event
     @web_hook = web_hook
-    @channel = release.channel
-    @release = release
-    @user = user
-    WebHookService::PayloadBuilder.build(@web_hook.body, build_context)
+    bind_release_and_channel(release_or_channel)
+    @user = User.find_by(id: user_id)
+
+    if @release.blank?
+      logger.error(log_message(t('active_job.webhook.failures.empty_release')))
+      if @user
+        notificate_failure(
+          user_id: @user.id,
+          type: 'webhook',
+          message: t('active_job.webhook.failures.empty_release')
+        )
+      end
+      return
+    end
+
+    if @web_hook.url.blank?
+      logger.error(log_message(t('active_job.webhook.failures.empty_url')))
+      if @user
+        notificate_failure(
+          user_id: @user.id,
+          type: 'webhook',
+          message: t('active_job.webhook.failures.empty_url')
+        )
+      end
+      return
+    end
+
+    body = WebHookService::PayloadBuilder.build(@web_hook.body, build_context)
+
+    logger.info(log_message("trigger event: #{@event}"))
+    logger.info(log_message("trigger url: #{@web_hook.url}"))
+    logger.info(log_message("trigger json body: #{body}"))
+
+    send_request(body)
   end
 
   private
+
+  def bind_release_and_channel(release_or_channel)
+    if release_or_channel.is_a?(Release)
+      @release = release_or_channel
+      @channel = @release.channel
+    elsif release_or_channel.is_a?(Channel)
+      @channel = release_or_channel
+      @release = @channel.releases.last || build_example_release(@channel)
+    end
+  end
+
+  def send_request(body)
+    response = Faraday.post(
+      @web_hook.url,
+      body,
+      { 'Content-Type' => 'application/json' }
+    )
+    logger.debug(log_message("trigger response body: #{response.body}"))
+    if response.success?
+      logger.info(log_message('trigger successfully'))
+    else
+      logger.error(log_message("trigger failed with status: #{response.status}"))
+      raise Faraday::Error, "response status: #{response.status}"
+    end
+  end
 
   def build_context
     {
@@ -63,5 +115,30 @@ class AppWebHookJob < ApplicationJob
     else
       t('teardowns.messages.unknown_events', name: @release.app_name, event: @event)
     end
+  end
+
+  def log_message(message)
+    "[Channel] #{@channel&.id} #{message}"
+  end
+
+  def handle_webhook_failure(error)
+    _event, web_hook, _release, user_id = arguments
+    return if user_id.blank?
+
+    notificate_failure(
+      user_id: user_id,
+      type: 'webhook',
+      message: t('active_job.webhook.failures.send_failed', url: web_hook&.url, error: error.message)
+    )
+  end
+
+  def build_example_release(channel)
+    channel.releases.build(
+      name: 'Example App',
+      bundle_id: 'im.ews.zealot.example.app',
+      release_version: '1.0.0',
+      build_version: '5',
+      git_commit: '31dbb8497b81e103ecadcab0ca724c3fd87b3ab9'
+    )
   end
 end

@@ -7,15 +7,15 @@ class TeardownJob < ApplicationJob
     @release_id = release_id
     @user_id = user_id
 
-    return unless release
-
-    user = User.find_by(id: @user_id) if @user_id.present?
-    raise Pundit::NotAuthorizedError unless Access::AppAccess.allowed?(user, release.app, action: :upload)
     return unless file = determine_file!
 
-    metadata = file.with_local_file do |path|
-      TeardownService.new(path, user: user, release: release, organization: teardown_organization).call
-    end
+    user = User.find_by(id: @user_id) if @user_id.present?
+    metadata = TeardownService.new(
+      file.path,
+      user: user,
+      release: release,
+      organization: teardown_organization
+    ).call
     unless metadata
       logger.error "Unable to parse metadata with release: #{@release_id}"
       return
@@ -70,8 +70,8 @@ class TeardownJob < ApplicationJob
   end
 
   def determine_file!
-    file = release&.file
-    unless file&.stored_file_exists?
+    file = release&.file&.file
+    unless file && File.exist?(file.path)
       logger.error('File was not found, it had been clean or deleted')
       return
     end

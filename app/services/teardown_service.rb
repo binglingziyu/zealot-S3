@@ -11,24 +11,21 @@ class TeardownService
     @organization = organization
   end
 
-  # Direct uploads already own a parsed archive. Only clean up parsers created here.
-  def call(parser: nil)
-    return process(parser) if parser
-
+  def call
     file_type = AppInfo.file_type(file)
     return if file_type == AppInfo::Format::UNKNOWN
 
-    process(nil)
+    process
   end
 
   private
 
-  def process(existing_parser)
+  def process
     checksum = checksum(file)
     metadata = find_or_initialize_metadata(checksum)
     return metadata if metadata.persisted?
 
-    parser = existing_parser || AppInfo.parse(file)
+    parser = AppInfo.parse(file)
     if parser.format == AppInfo::Format::MOBILEPROVISION
       metadata.name = parser.app_name
       metadata.platform = :mobileprovision
@@ -50,20 +47,22 @@ class TeardownService
       when AppInfo::Platform::HARMONYOS
         process_harmonyos(parser, metadata)
       end
+      parser.clear!
     end
 
     metadata.assign_initial_ownership(**@ownership, organization_id: persisted_organization_id)
     metadata.save!
     metadata
-  ensure
-    parser.clear! if !existing_parser && parser.respond_to?(:clear!)
   end
 
   def find_or_initialize_metadata(checksum)
-    # Equal bytes may belong to distinct apps, releases or standalone uploads.
-    key = @ownership.merge(checksum: checksum)
-    key[:organization_id] = persisted_organization_id if Metadatum.column_names.include?('organization_id')
-    Metadatum.find_or_initialize_by(key)
+    org_id = persisted_organization_id
+    return Metadatum.find_or_initialize_by(checksum: checksum) unless org_id
+
+    existing = Metadatum.find_by(checksum: checksum, organization_id: org_id)
+    return existing if existing
+
+    Metadatum.new(checksum: checksum, organization_id: org_id)
   end
 
   def persisted_organization_id
@@ -152,8 +151,8 @@ class TeardownService
       format: cert.format,
       digest: cert.digest,
       algorithem: cert.algorithm,
-      subject: certificate_attributes(cert.subject(format: :to_a)),
-      issuer: certificate_attributes(cert.issuer(format: :to_a)),
+      subject: cert.subject(format: :to_a),
+      issuer: cert.issuer(format: :to_a),
       created_at: cert.created_at,
       expired_at: cert.expired_at,
       fingerprint: {
@@ -239,20 +238,12 @@ class TeardownService
     }
   end
 
-  # OpenSSL returns binary strings for some UTF-8 certificate attributes.
-  def certificate_attributes(entries)
-    entries.map do |key, value, type|
-      [key, value.dup.force_encoding(Encoding::UTF_8).scrub, type]
-    end
-  end
-
   def process_developer_certs(mobileprovision, metadata)
     return unless certificates = mobileprovision.certificates
 
     metadata.developer_certs = certificates.each_with_object([]) do |cert, obj|
-      subject = certificate_attributes(cert.subject(format: :to_a))
       obj << {
-        name: subject.find { |name, _,| name == 'CN' }&.second,
+        name: cert.subject(format: :to_a).find { |name, _,| name == 'CN' }[1].force_encoding('UTF-8'),
         version: cert.version,
         serial: {
           number: cert.serial,
@@ -261,8 +252,8 @@ class TeardownService
         format: cert.format,
         digest: cert.digest,
         algorithem: cert.algorithm,
-        subject: subject,
-        issuer: certificate_attributes(cert.issuer(format: :to_a)),
+        subject: cert.subject(format: :to_a),
+        issuer: cert.issuer(format: :to_a),
         created_at: cert.created_at,
         expired_at: cert.expired_at,
         fingerprint: {

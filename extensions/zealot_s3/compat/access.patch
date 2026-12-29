@@ -1,0 +1,468 @@
+diff --git a/app/controllers/api/apps_controller.rb b/app/controllers/api/apps_controller.rb
+index 387c58ced..58b2419f5 100644
+--- a/app/controllers/api/apps_controller.rb
++++ b/app/controllers/api/apps_controller.rb
+@@ -4,7 +4,11 @@ class Api::AppsController < Api::BaseController
+   include AppArchived
+ 
+   before_action :validate_user_token
+-  before_action :set_app, only: %i[show update destroy]
++  before_action :set_app, only: %i[show update destroy available_storage]
++
++  def available_storage
++    render json: Storage::Selection.for_app(current_user, @app).order(:id).map { |profile| { id: profile.id, name: profile.name, system_default: profile.system_default? } }
++  end
+ 
+   # GET /api/apps
+   def index
+@@ -37,7 +41,7 @@ class Api::AppsController < Api::BaseController
+       @app.organization_id = current_org.id
+     end
+     authorize @app
+-
++    Access::AppSettings.validate!(current_user, @app)
+     @app.save!
+     @app.create_owner(current_user)
+ 
+@@ -48,7 +52,9 @@ class Api::AppsController < Api::BaseController
+   def update
+     raise_if_app_archived!(@app)
+ 
+-    @app.update!(app_params)
++    @app.assign_attributes(app_params)
++    Access::AppSettings.validate!(current_user, @app)
++    @app.save!
+     render json: @app, serializer: Api::AppSerializer, include: 'schemes.channels'
+   end
+ 
+@@ -63,24 +69,17 @@ class Api::AppsController < Api::BaseController
+   def app_scopes
+     base = case params[:scope]
+     when 'archived'
+-      App.archived
++      policy_scope(App).archived
+     when 'active'
+-      App.active
++      policy_scope(App).active
+     else
+-      App.all
++      policy_scope(App)
+     end
+     scoped_apps(base)
+   end
+ 
+   def scoped_apps(base)
+-    scope = if policy(App).manage? || organization_role_present?
+-              base
+-            elsif current_user.respond_to?(:apps)
+-              base.merge(current_user.apps)
+-            else
+-              App.none
+-            end
+-    scope = org_scope(scope)
++    scope = org_scope(base.merge(policy_scope(App)))
+     if Current.api_token&.app_scoped?
+       scope = scope.where(id: Array(Current.api_token.permitted_app_ids))
+     end
+@@ -95,11 +94,11 @@ class Api::AppsController < Api::BaseController
+   end
+ 
+   def set_app
+-    @app = org_scope(App).find(params[:id])
+-    authorize @app
++    @app = App.find(params[:id])
++    authorize @app, action_name == 'available_storage' ? :update? : "#{action_name}?"
+   end
+ 
+   def app_params
+-    @app_params ||= params.permit(:name)
++    @app_params ||= params.permit(:name, :group_id, :storage_profile_id, :inherit_group_permissions)
+   end
+ end
+diff --git a/app/controllers/api/base_controller.rb b/app/controllers/api/base_controller.rb
+index f426466a5..25312033a 100644
+--- a/app/controllers/api/base_controller.rb
++++ b/app/controllers/api/base_controller.rb
+@@ -29,8 +29,18 @@ class Api::BaseController < ActionController::API
+   rescue_from Zealot::Error::RecordExisted, with: :render_record_existed_error
+ 
+   def validate_user_token
++    # Service accounts rotate their own API-only credentials and cannot sign in.
++    raw = extract_api_token
++    if raw.present? && (account = User.find_by(token: raw, service_account: true))
++      return render(json: { error: t('api.unauthorized_token') }, status: :unauthorized) unless account.api_access_active?
++
++      Current.user = @current_user = account
++      Current.organization = resolve_organization
++      return
++    end
++
+     result = PersonalAccessToken.authenticate(
+-      extract_api_token,
++      raw,
+       required_scope: required_api_scope
+     )
+ 
+@@ -52,8 +62,11 @@ class Api::BaseController < ActionController::API
+   end
+ 
+   def validate_channel_key
++    validate_user_token unless current_user
++    return if performed?
+     @channel = Channel.find_by(key: params[:channel_key])
+     raise ActionCable::Connection::Authorization::UnauthorizedError, t('api.unauthorized_channel_key') unless @channel
++    authorize @channel, :show?
+   end
+ 
+   def record_invalid(e)
+@@ -135,7 +148,7 @@ class Api::BaseController < ActionController::API
+     body[:error] ||= e.message
+     if Rails.env.development?
+       body[:debug] = { class: e.class }
+-      body[:debug][:params] = params
++      body[:debug][:params] = request.filtered_parameters
+       body[:debug][:backtrace] = e.backtrace if e.backtrace.present?
+     end
+ 
+diff --git a/app/controllers/api/collaborators_controller.rb b/app/controllers/api/collaborators_controller.rb
+index 89731ba92..a27a960e1 100644
+--- a/app/controllers/api/collaborators_controller.rb
++++ b/app/controllers/api/collaborators_controller.rb
+@@ -40,7 +40,8 @@ class Api::CollaboratorsController < Api::BaseController
+   protected
+ 
+   def set_app
+-    @app = org_scope(App).find(params[:app_id])
++    @app = App.find(params[:app_id])
++    authorize @app, :update?
+     raise_if_app_archived!(@app)
+   end
+ 
+diff --git a/app/controllers/application_controller.rb b/app/controllers/application_controller.rb
+index 9801aeaa4..7eda8035d 100644
+--- a/app/controllers/application_controller.rb
++++ b/app/controllers/application_controller.rb
+@@ -22,7 +22,7 @@ class ApplicationController < ActionController::Base
+ 
+   before_action :set_sentry_context
+   before_action :configure_permitted_parameters, if: :devise_controller?
+-  before_action :authenticate_tenant_user!
++  before_action :authenticate_tenant_user!, except: :raise_not_found
+ 
+   helper_method :current_user, :user_signed_in?, :guest_user, :guest_mode?
+ 
+diff --git a/app/controllers/apps_controller.rb b/app/controllers/apps_controller.rb
+index 5b50165df..d18432a1c 100644
+--- a/app/controllers/apps_controller.rb
++++ b/app/controllers/apps_controller.rb
+@@ -35,6 +35,7 @@ class AppsController < ApplicationController
+     @app = App.new
+     assign_organization(@app)
+     authorize @app
++    @app.group = policy(@app).creatable_groups.order(:name, :id).first unless current_user.admin?
+ 
+     @app.schemes.build
+   end
+@@ -54,6 +55,7 @@ class AppsController < ApplicationController
+     @app = App.new(app_params)
+     assign_organization(@app)
+     authorize @app
++    Access::AppSettings.validate!(current_user, @app)
+     return render :new, status: :unprocessable_entity unless @app.save
+ 
+     create_owner
+@@ -69,7 +71,10 @@ class AppsController < ApplicationController
+   def update
+     raise_if_app_archived!(@app)
+ 
+-    @app.update(app_params)
++    @app.assign_attributes(app_params)
++    Access::AppSettings.validate!(current_user, @app)
++    return render :edit, status: :unprocessable_entity unless @app.save
++    AuditEvent.record!(user: current_user, action: 'app.update', subject: @app)
+     respond_to do |format|
+       format.html { redirect_to apps_path }
+       format.turbo_stream
+@@ -199,8 +204,8 @@ class AppsController < ApplicationController
+   end
+ 
+   def process_scheme_and_channel
+-    @schemes = app_params.delete(:scheme_attributes)[:name].reject(&:empty?)
+-    @channels = app_params.delete(:channel_attributes)[:name].reject(&:empty?)
++    @schemes = app_params.delete(:scheme_attributes).to_h.fetch('name', []).reject(&:empty?)
++    @channels = app_params.delete(:channel_attributes).to_h.fetch('name', []).reject(&:empty?)
+   end
+ 
+   def assign_organization(app)
+@@ -217,7 +222,7 @@ class AppsController < ApplicationController
+   def app_params
+     @app_params ||= params.require(:app)
+                           .permit(
+-                            :name,
++                            :name, :group_id, :storage_profile_id, :inherit_group_permissions,
+                             scheme_attributes: { name: [] },
+                             channel_attributes: { name: [] },
+                           )
+diff --git a/app/controllers/collaborators_controller.rb b/app/controllers/collaborators_controller.rb
+index c2aa5a27f..ea34ffe3e 100644
+--- a/app/controllers/collaborators_controller.rb
++++ b/app/controllers/collaborators_controller.rb
+@@ -78,7 +78,8 @@ class CollaboratorsController < ApplicationController
+   private
+ 
+   def set_app
+-    @app = org_scope(App).find(params[:app_id])
++    @app = App.find(params[:app_id])
++    authorize @app, :update?
+   end
+ 
+   def set_collaborator
+diff --git a/app/controllers/concerns/app_list_scope.rb b/app/controllers/concerns/app_list_scope.rb
+index 4e1c7a410..4edb3f306 100644
+--- a/app/controllers/concerns/app_list_scope.rb
++++ b/app/controllers/concerns/app_list_scope.rb
+@@ -8,19 +8,7 @@ module AppListScope
+   private
+ 
+   def app_list_base_scope
+-    # `policy(App)` reads the effective role for the workspace (System Admin or
+-    # a Pro organization admin) instead of the raw global flag.
+-    scope = if policy(App).admin? || guest_access_active?
+-              App.all
+-            elsif pro_multi_org_enabled? && current_org_member?
+-              App.all
+-            elsif current_user&.respond_to?(:apps)
+-              current_user.apps
+-            else
+-              App.none
+-            end
+-
+-    respond_to?(:org_scope) ? org_scope(scope) : scope
++    org_scope(Access::AppAccess.scope(current_user))
+   end
+ 
+   def current_org_member?
+diff --git a/app/helpers/application_helper.rb b/app/helpers/application_helper.rb
+index c53e1cab4..40462974f 100644
+--- a/app/helpers/application_helper.rb
++++ b/app/helpers/application_helper.rb
+@@ -112,6 +112,7 @@ module ApplicationHelper # rubocop:disable Metrics/ModuleLength
+     active = active_class(active_path || path) if active.nil?
+     active = 'd-menu-active' if active == true
+     active = '' if active == false
++    options['aria-current'] = 'page' if active.present?
+ 
+     link_class = "d-is-drawer-close:d-tooltip d-is-drawer-close:d-tooltip-right py-2 #{active} #{link_class}"
+     data = { tip: text }.merge(options.delete(:data) || {})
+@@ -290,6 +291,9 @@ module ApplicationHelper # rubocop:disable Metrics/ModuleLength
+     options[:class] = "d-btn #{options[:class]}"
+     base_fontawesome = options.delete(:base_fa) || 'fa-solid'
+ 
++    if title.blank? && options.dig(:data, :tip).present? && !options.key?('aria-label') && !options.dig(:aria, :label)
++      options['aria-label'] = options.dig(:data, :tip)
++    end
+     content = title
+     if icon.present?
+       content = tag.i(class: "#{base_fontawesome} fa-#{icon}")
+diff --git a/app/helpers/apps_helper.rb b/app/helpers/apps_helper.rb
+index 8a940a432..aa5b947c4 100644
+--- a/app/helpers/apps_helper.rb
++++ b/app/helpers/apps_helper.rb
+@@ -58,7 +58,7 @@ module AppsHelper
+   end
+ 
+   def logged_in_or_without_auth?(release)
+-    user_signed_in? || matched_password?(release)
++    Access::AppAccess.allowed?(current_user, release.app) || release.cookie_password_matched?(cookies)
+   end
+ 
+   def matched_password?(release)
+diff --git a/app/models/app.rb b/app/models/app.rb
+index e9edb1a1f..f8cdc5fe4 100644
+--- a/app/models/app.rb
++++ b/app/models/app.rb
+@@ -3,6 +3,7 @@
+ class App < ApplicationRecord
+   include RecentlyReleasesCacheable
+   include Zealot::AppOrganization
++  include AppStorage
+ 
+   # default_scope { order(id: :asc) }
+ 
+diff --git a/app/models/collaborator.rb b/app/models/collaborator.rb
+index 3c04603b1..9ef127d31 100644
+--- a/app/models/collaborator.rb
++++ b/app/models/collaborator.rb
+@@ -22,6 +22,7 @@ class Collaborator < ApplicationRecord
+   validates :role, presence: true
+ 
+   validate :one_owner_on_each_app, if: :owner_is_truth?
++  include CollaboratorAccess
+ 
+   def elevatable_to_developer?
+     member? && !owner?
+diff --git a/app/models/concerns/user_roles.rb b/app/models/concerns/user_roles.rb
+index d3f6755ca..5053c4d85 100644
+--- a/app/models/concerns/user_roles.rb
++++ b/app/models/concerns/user_roles.rb
+@@ -9,6 +9,10 @@ module UserRoles
+     scope :members, -> { where(role: :member) }
+   end
+ 
++  def manage?(app: nil)
++    admin? || (app && Access::AppAccess.allowed?(self, app, action: :manage))
++  end
++
+   def guest?
+     false
+   end
+diff --git a/app/models/guest_user.rb b/app/models/guest_user.rb
+index f73bb0b81..c064a796f 100644
+--- a/app/models/guest_user.rb
++++ b/app/models/guest_user.rb
+@@ -41,6 +41,10 @@ class GuestUser
+     false
+   end
+ 
++  def manage?(app: nil)
++    false
++  end
++
+   def admin?
+     false
+   end
+diff --git a/app/models/user.rb b/app/models/user.rb
+index 8b9faba30..45a338807 100644
+--- a/app/models/user.rb
++++ b/app/models/user.rb
+@@ -17,6 +17,10 @@ class User < ApplicationRecord
+   enum :appearance, enum_appearances
+   enum :timezone, enum_timezones
+ 
++  has_many :audit_events, dependent: :nullify
++  has_many :group_memberships, dependent: :destroy
++  has_many :groups, through: :group_memberships
++
+   attr_writer :system_admin, :allow_demo_reset_destroy
+ 
+   has_many :collaborators, dependent: :destroy
+@@ -41,6 +45,7 @@ class User < ApplicationRecord
+ 
+   validates :username, presence: true
+   validates :email, presence: true
++  validates :role, inclusion: { in: ['member'] }, if: :service_account?
+   validate :developer_role_is_legacy, if: :will_save_change_to_role?
+   validate :cannot_demote_last_system_admin, if: :will_save_change_to_role?
+   before_destroy :cannot_destroy_last_system_admin
+@@ -49,6 +54,17 @@ class User < ApplicationRecord
+   after_initialize :set_default_role, if: :new_record?
+   after_initialize :set_user_default_settings, if: :new_record?
+   after_initialize :generate_user_token, if: :new_record?
++  after_update :invalidate_access_tickets, if: -> { saved_change_to_locked_at? || saved_change_to_role? || saved_change_to_token? }
++  before_destroy :invalidate_access_tickets, prepend: true
++
++  def active_for_authentication?
++    super && !service_account?
++  end
++
++  def api_access_active?
++    confirmed? && !access_locked?
++  end
++
+   after_update :invalidate_personal_access_tokens_without_developer_capability!, if: :saved_change_to_role?
+ 
+   # Virtual attribute for the /admin/users System Admin toggle. The API keeps
+@@ -78,6 +94,8 @@ class User < ApplicationRecord
+   # A `Pro` extension adds licensed organization roles.
+   def developer_capability?
+     return true if admin?
++    return false if service_account?
++    return true if Access::AppAccess.scope(self, action: :upload).exists?
+ 
+     collaborators.where(owner: true)
+                  .or(collaborators.where(role: %i[developer admin]))
+@@ -121,6 +139,15 @@ class User < ApplicationRecord
+ 
+   private
+ 
++  def invalidate_access_tickets
++    apps = if admin? || role_before_last_save == 'admin'
++      App.all
++    else
++      App.where(id: collaborators.select(:app_id)).or(App.where(group_id: group_memberships.select(:group_id), inherit_group_permissions: true))
++    end
++    apps.update_all('access_version = access_version + 1')
++  end
++
+   def set_default_role
+     self.role ||= :member
+   end
+diff --git a/app/serializers/api/app_serializer.rb b/app/serializers/api/app_serializer.rb
+index 0e1538e1c..c4edbd2bf 100644
+--- a/app/serializers/api/app_serializer.rb
++++ b/app/serializers/api/app_serializer.rb
+@@ -1,7 +1,7 @@
+ # frozen_string_literal: true
+ 
+ class Api::AppSerializer < ApplicationSerializer
+-  attributes :id, :name, :archived
++  attributes :id, :name, :archived, :group_id, :storage_profile_id, :inherit_group_permissions
+ 
+   has_many :schemes
+   has_many :collaborators
+diff --git a/app/views/apps/_app.html.slim b/app/views/apps/_app.html.slim
+index 8b9e33a2c..7f0c6d928 100644
+--- a/app/views/apps/_app.html.slim
++++ b/app/views/apps/_app.html.slim
+@@ -2,7 +2,7 @@
+   li class="d-list-row items-center hover:bg-base-200"
+     .flex-shrink-0
+       = link_to app_path(app), data: { turbo_frame: '_top' } do
+-        = app_icon(app.recently_release)
++        = app_icon(app.recently_release, alt: app.name)
+     div class="min-w-0"
+       div class="flex items-center gap-2"
+         = link_to app.name, app_path(app), class: 'min-w-0 truncate text-lg font-bold', title: app.name, data: { turbo_frame: '_top' }
+diff --git a/app/views/apps/_form.html.slim b/app/views/apps/_form.html.slim
+index 1b90f31a9..36513de28 100644
+--- a/app/views/apps/_form.html.slim
++++ b/app/views/apps/_form.html.slim
+@@ -6,6 +6,12 @@ ruby:
+   = f.error_notification
+ 
+   = f.input :name, required: true
++  - if new_or_create_route?
++    = f.input :group_id, label: '应用分组', collection: policy(app).creatable_groups.order(:name, :id), include_blank: current_user.admin? ? '未分组' : '请选择分组', required: !current_user.admin?
++  - else
++    = f.input :group_id, label: '应用分组', collection: policy_scope(Group).order(:name), include_blank: '未分组'
++  = f.input :inherit_group_permissions, label: '继承分组成员权限', hint: '关闭后，仅平台管理员和应用直接授权成员可访问。'
++  = f.input :storage_profile_id, label: '对象存储', collection: Storage::Selection.for_app(current_user, app).order(:name), include_blank: '继承分组 / 系统默认', hint: '仅影响之后的新上传，已有版本仍使用原存储。'
+   - if new_or_create_route?
+     = f.simple_fields_for :scheme_attributes do |n|
+       = n.input :name, as: :check_boxes, collection: preset_schemes, checked: schemes, required: false
+diff --git a/app/views/apps/show.html.slim b/app/views/apps/show.html.slim
+index 8031b0dfe..2746886bc 100644
+--- a/app/views/apps/show.html.slim
++++ b/app/views/apps/show.html.slim
+@@ -17,6 +17,8 @@
+           class: 'd-join-item d-btn d-tooltip text-error', \
+           data: { tip: t('apps.show.destroy_app'), turbo_method: :delete, turbo_confirm: "#{t('apps.messages.confirm.delete_app', name: @app.name)}" }
+ 
++== render 'apps/access_and_storage'
++
+ = turbo_frame_tag @app do
+   .grid class="gap-4 grid-cols-1 md:grid-cols-12"
+     div class="md:col-span-8"
+diff --git a/config/initializers/filter_parameter_logging.rb b/config/initializers/filter_parameter_logging.rb
+index a28086c8d..625c6ecb4 100644
+--- a/config/initializers/filter_parameter_logging.rb
++++ b/config/initializers/filter_parameter_logging.rb
+@@ -4,3 +4,8 @@ Rails.application.config.filter_parameters += %i[
+   passw email secret token _key crypt salt certificate otp ssn cvv cvc
+   license gem bundle gateway dsn
+ ]
++
++Rails.application.config.filter_parameters += %i[
++  credentials credentials_ciphertext secret_access_key access_key_id session_token
++  multipart_upload_id signature signed_url ticket
++]

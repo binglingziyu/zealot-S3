@@ -9,9 +9,6 @@
         span class="d-badge d-badge-sm d-badge-warning me-2 d-tooltip d-tooltip-left" data-tip=t('apps.show.disabled_new_build_callout')
           i class="fa fa-bell-slash"
   .card-body class="p-0"
-    - if policy(app).edit?
-      .p-4
-        == render 'apps/install_link', scheme: scheme, app: app
     ui id="#{dom_id(scheme)}_channels" class="d-list"
       - if scheme.channels.count.positive?
         - scheme.channels.each do |channel|

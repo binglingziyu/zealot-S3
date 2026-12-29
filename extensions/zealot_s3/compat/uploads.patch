@@ -1,0 +1,672 @@
+diff --git a/app/controllers/api/apps/upload_controller.rb b/app/controllers/api/apps/upload_controller.rb
+index 0042f129b..6ef3d00c9 100644
+--- a/app/controllers/api/apps/upload_controller.rb
++++ b/app/controllers/api/apps/upload_controller.rb
+@@ -87,6 +87,7 @@ class Api::Apps::UploadController < Api::BaseController
+   def update_channel_if_needed
+     return if channel_params.blank?
+ 
++    authorize @channel, :update?
+     @channel.update!(channel_params)
+   end
+ 
+@@ -147,7 +148,10 @@ class Api::Apps::UploadController < Api::BaseController
+     @channel_params ||= -> {
+       obj = {}
+       append_present_value_from_params(obj, :slug)
+-      append_present_value_from_params(obj, :password)
++      if params[:password].present?
++        obj[:share_mode] = 'password'
++        obj[:share_password] = params[:password]
++      end
+       append_present_value_from_params(obj, :git_url)
+       append_present_value_from_params(obj, :download_filename_type)
+       obj
+@@ -169,6 +173,7 @@ class Api::Apps::UploadController < Api::BaseController
+     @channel = Channel.find_by(key: params[:channel_key])
+     raise ActiveRecord::RecordNotFound, t('releases.messages.errors.not_found_app') unless @channel
+ 
++    authorize @channel, :upload?
+     raise_if_app_archived!(@channel.app)
+   end
+ 
+diff --git a/app/controllers/api/debug_files/download_controller.rb b/app/controllers/api/debug_files/download_controller.rb
+index 64245ad2a..c6a89c910 100644
+--- a/app/controllers/api/debug_files/download_controller.rb
++++ b/app/controllers/api/debug_files/download_controller.rb
+@@ -19,9 +19,14 @@ class Api::DebugFiles::DownloadController < Api::BaseController
+       search_by_device_type(order)
+     end
+ 
+-    return render_not_found unless @debug_file && File.exist?(@debug_file.file.path)
++    return render_not_found unless @debug_file && @debug_file.file.stored_file_exists?
+ 
+-    redirect_to @debug_file.file_url, status: :found, allow_other_host: true
++    authorize @debug_file, :download?
++    if @debug_file.file.remote_storage?
++      redirect_to @debug_file.file.signed_download_url(filename: @debug_file.file.identifier), allow_other_host: true, status: :found
++    else
++      send_file @debug_file.file.path, disposition: 'attachment'
++    end
+   end
+ 
+   private
+diff --git a/app/controllers/api/debug_files/exists_controller.rb b/app/controllers/api/debug_files/exists_controller.rb
+index dc8c7adad..f2d9e76e5 100644
+--- a/app/controllers/api/debug_files/exists_controller.rb
++++ b/app/controllers/api/debug_files/exists_controller.rb
+@@ -1,8 +1,9 @@
+ # frozen_string_literal: true
+ 
+ class Api::DebugFiles::ExistsController < Api::BaseController
+-  before_action :validate_channel_key
+-  skip_after_action :verify_authorized, only: %i[version binary uuid]
++  before_action :validate_user_token
++  skip_after_action :verify_authorized, only: %i[binary uuid]
++  before_action :validate_channel_key, only: :version
+ 
+   # GET /api/debug_files/exists/version
+   def version
+@@ -23,7 +24,7 @@ class Api::DebugFiles::ExistsController < Api::BaseController
+     checksum = params[:checksum]
+     raise ActionController::ParameterMissing, 'checksum' if checksum.blank?
+ 
+-    debug_file = @channel.app.debug_files.find_by(checksum: checksum)
++    debug_file = policy_scope(DebugFile).find_by(checksum: checksum)
+     raise ActiveRecord::RecordNotFound, t('api.debug_files.download.default.not_found') unless debug_file
+ 
+     render json: debug_file, serializer: Api::DebugFileSerializer
+@@ -34,10 +35,7 @@ class Api::DebugFiles::ExistsController < Api::BaseController
+     uuid = params[:uuid]
+     raise ActionController::ParameterMissing, 'uuid' if uuid.blank?
+ 
+-    metadata = DebugFileMetadatum.joins(:debug_file).find_by(
+-      uuid: uuid,
+-      debug_files: { app_id: @channel.app.id }
+-    )
++    metadata = DebugFileMetadatum.where(debug_file_id: policy_scope(DebugFile).select(:id)).find_by(uuid: uuid)
+     raise ActiveRecord::RecordNotFound, t('api.debug_files.download.default.not_found') unless metadata
+ 
+     render json: metadata.debug_file, serializer: Api::DebugFileSerializer
+diff --git a/app/controllers/api/debug_files_controller.rb b/app/controllers/api/debug_files_controller.rb
+index 30360ed55..8142a06b1 100644
+--- a/app/controllers/api/debug_files_controller.rb
++++ b/app/controllers/api/debug_files_controller.rb
+@@ -1,7 +1,7 @@
+ # frozen_string_literal: true
+ 
+ class Api::DebugFilesController < Api::BaseController
+-  before_action :validate_user_token, only: %i[create show update destroy]
++  before_action :validate_user_token
+   before_action :validate_channel_key, only: %i[index create]
+   before_action :set_debug_file, only: %i[show update destroy]
+   skip_after_action :verify_authorized, only: :index
+diff --git a/app/controllers/debug_files_controller.rb b/app/controllers/debug_files_controller.rb
+index 565540e67..e5d7cd288 100644
+--- a/app/controllers/debug_files_controller.rb
++++ b/app/controllers/debug_files_controller.rb
+@@ -2,9 +2,28 @@
+ 
+ class DebugFilesController < ApplicationController
+   before_action :authenticate_user!, except: %i[index show legacy_show]
+-  before_action :set_app, except: :legacy_show
++  before_action :set_app, except: %i[legacy_show overview choose_app]
+   before_action :set_debug_file, only: %i[show destroy reprocess]
+ 
++  def overview
++    authorize DebugFile, :index?
++    @title = t('debug_files.title')
++    @counts = policy_scope(DebugFile).reorder(nil).group(:app_id, :device_type).count
++    @apps = org_scope(policy_scope(App)).where(id: @counts.keys.map(&:first)).order(:name)
++    @can_upload = upload_targets.exists?
++  end
++
++  def choose_app
++    authorize DebugFile.new, :new?
++    @title = t('debug_files.index.upload')
++    @apps = upload_targets.order(:name)
++    if params[:app_id].present?
++      return redirect_to new_app_debug_file_path(@apps.find(params[:app_id]), device_type: params[:device])
++    end
++
++    @channels = Channel.where(scheme_id: Scheme.where(app_id: @apps.select(:id))).includes(scheme: :app)
++  end
++
+   def index
+     authorize DebugFile.new(app: @app), :index?
+ 
+@@ -61,8 +80,12 @@ class DebugFilesController < ApplicationController
+ 
+   private
+ 
++  def upload_targets
++    org_scope(Access::AppAccess.scope(current_user, action: :upload)).active
++  end
++
+   def set_app
+-    @app = org_scope(App).find(params[:app_id])
++    @app = policy_scope(App).find(params[:app_id])
+   end
+ 
+   def set_debug_file
+diff --git a/app/controllers/download/debug_files_controller.rb b/app/controllers/download/debug_files_controller.rb
+index 0c18bc827..0a9c5eba7 100644
+--- a/app/controllers/download/debug_files_controller.rb
++++ b/app/controllers/download/debug_files_controller.rb
+@@ -6,7 +6,7 @@ class Download::DebugFilesController < ApplicationController
+   rescue_from ActiveRecord::RecordNotFound, with: :render_not_found_entity_response
+ 
+   def show
+-    return render_not_found_entity_response unless File.exist?(@debug_file.file.path.to_s)
++    return render_not_found_entity_response unless @debug_file.file.stored_file_exists?
+ 
+     redirect_to filename_download_debug_file_url(
+       @debug_file.app.organization.slug, @debug_file, @debug_file.download_filename
+@@ -14,6 +14,13 @@ class Download::DebugFilesController < ApplicationController
+   end
+ 
+   def download
++    return render_not_found_entity_response unless @debug_file.file.stored_file_exists?
++
++    if @debug_file.file.remote_storage?
++      response.headers['Cache-Control'] = 'private, no-store'
++      return redirect_to @debug_file.file.signed_download_url(filename: @debug_file.download_filename), allow_other_host: true
++    end
++
+     headers['Content-Length'] = @debug_file.file.size
+     response.headers['X-Accel-Buffering'] = 'no'
+     send_file @debug_file.file.path,
+diff --git a/app/controllers/teardowns_controller.rb b/app/controllers/teardowns_controller.rb
+index 1ae749ef0..2db287191 100644
+--- a/app/controllers/teardowns_controller.rb
++++ b/app/controllers/teardowns_controller.rb
+@@ -3,6 +3,7 @@
+ class TeardownsController < ApplicationController
+   include AppListScope
+ 
++  before_action :authenticate_user!, except: :show
+   before_action :set_app
+   before_action :set_metadata, only: %i[show destroy]
+ 
+@@ -71,28 +72,12 @@ class TeardownsController < ApplicationController
+   def set_app
+     return if params[:app_id].blank?
+ 
+-    @app = org_scope(App).find(params[:app_id])
++    @app = policy_scope(App).find(params[:app_id])
+   end
+ 
+-  # Everything the visitor may see: the whole list for managers and guests,
+-  # their own uploads and the uploads of their apps otherwise.
+   def metadata_scope
+     scope = @app ? app_metadata : org_scope(Metadatum)
+-    return scope if sees_all_teardowns?
+-    return scope.none unless current_user
+-    return scope.none if current_user.guest?
+-
+-    scope.visible_to(current_user, apps: app_list_base_scope)
+-  end
+-
+-  # A System Admin, a guest-mode visitor, or anyone who may manage the current
+-  # app sees the entire scope. This is the effective role from the app policy,
+-  # not the legacy global `developer` role.
+-  def sees_all_teardowns?
+-    return true if guest_access_active?
+-    return policy(@app).update? if @app
+-
+-    current_user.present? && policy(Metadatum).update?
++    current_user&.admin? ? scope : Access::RecordScope.resolve(current_user, scope)
+   end
+ 
+   # What belongs to the app: uploaded inside the app or parsed from a release
+diff --git a/app/jobs/debug_file_teardown_job.rb b/app/jobs/debug_file_teardown_job.rb
+index da7173541..299abddb6 100644
+--- a/app/jobs/debug_file_teardown_job.rb
++++ b/app/jobs/debug_file_teardown_job.rb
+@@ -3,12 +3,16 @@
+ class DebugFileTeardownJob < ApplicationJob
+   queue_as :app_parse
+ 
+-  def perform(debug_file_id, user_id = nil)
++  def perform(debug_file_id, user_id = nil, strict: false)
+     debug_file = debug_file_id.is_a?(DebugFile) ? debug_file_id : DebugFile.find_by(id: debug_file_id)
+     return unless debug_file
+ 
++    if user_id && !Access::AppAccess.allowed?(User.find_by(id: user_id), debug_file.app, action: :upload)
++      raise Pundit::NotAuthorizedError
++    end
+     service = DebugFileTeardownService.new(debug_file)
+-    if service.call
++    if service.call(strict: strict)
++      return if strict
+       notificate_success(
+         user_id: user_id,
+         type: 'teardown',
+@@ -16,6 +20,7 @@ class DebugFileTeardownJob < ApplicationJob
+         message: t('active_job.debug_file.success', id: debug_file.id)
+       )
+     else
++      raise service.error_message.to_s if strict
+       notificate_failure(
+         user_id: user_id,
+         type: 'teardown',
+diff --git a/app/jobs/teardown_job.rb b/app/jobs/teardown_job.rb
+index 259f5c3a1..357e3a6ec 100644
+--- a/app/jobs/teardown_job.rb
++++ b/app/jobs/teardown_job.rb
+@@ -7,15 +7,15 @@ class TeardownJob < ApplicationJob
+     @release_id = release_id
+     @user_id = user_id
+ 
+-    return unless file = determine_file!
++    return unless release
+ 
+     user = User.find_by(id: @user_id) if @user_id.present?
+-    metadata = TeardownService.new(
+-      file.path,
+-      user: user,
+-      release: release,
+-      organization: teardown_organization
+-    ).call
++    raise Pundit::NotAuthorizedError unless Access::AppAccess.allowed?(user, release.app, action: :upload)
++    return unless file = determine_file!
++
++    metadata = file.with_local_file do |path|
++      TeardownService.new(path, user: user, release: release, organization: teardown_organization).call
++    end
+     unless metadata
+       logger.error "Unable to parse metadata with release: #{@release_id}"
+       return
+@@ -70,8 +70,8 @@ class TeardownJob < ApplicationJob
+   end
+ 
+   def determine_file!
+-    file = release&.file&.file
+-    unless file && File.exist?(file.path)
++    file = release&.file
++    unless file&.stored_file_exists?
+       logger.error('File was not found, it had been clean or deleted')
+       return
+     end
+diff --git a/app/models/debug_file.rb b/app/models/debug_file.rb
+index aac66f7df..2092dcd36 100644
+--- a/app/models/debug_file.rb
++++ b/app/models/debug_file.rb
+@@ -1,6 +1,7 @@
+ # frozen_string_literal: true
+ 
+ class DebugFile < ApplicationRecord
++  belongs_to :stored_object, optional: true
+   include Rails.application.routes.url_helpers
+   include ImmutableOwnership
+ 
+@@ -20,7 +21,7 @@ class DebugFile < ApplicationRecord
+ 
+   validates :app_id, :device_type, :file, presence: true
+   validates :release_version, :build_version, presence: true, if: :upload_is_android?
+-  validates :checksum, uniqueness: true, on: :create
++  validates :checksum, uniqueness: { scope: :app_id }, on: :create
+ 
+   before_validation :generate_checksum
+ 
+@@ -102,7 +103,7 @@ class DebugFile < ApplicationRecord
+   def file?
+     return false if file.blank?
+ 
+-    File.exist?(file.path)
++    file.stored_file_exists?
+   end
+ 
+   def default_url_options
+diff --git a/app/services/debug_file_teardown_service.rb b/app/services/debug_file_teardown_service.rb
+index 17f751997..79b27863d 100644
+--- a/app/services/debug_file_teardown_service.rb
++++ b/app/services/debug_file_teardown_service.rb
+@@ -17,19 +17,22 @@ class DebugFileTeardownService
+     @error_message = nil
+   end
+ 
+-  def call
++  def call(strict: false)
+     return false unless @debug_file && @debug_file.file?
+ 
+     @debug_file.update_column(:parse_error, nil)
+ 
+-    parser = AppInfo.parse(@debug_file.file.path)
+-    case parser.format
+-    when AppInfo::Format::DSYM
+-      parse_dsym(parser)
+-    when AppInfo::Format::PROGUARD
+-      parse_proguard(parser)
+-    else
+-      raise AppInfo::UnknownFormatError
++    parser = nil
++    @debug_file.file.with_local_file do |path|
++      parser = AppInfo.parse(path)
++      case parser.format
++      when AppInfo::Format::DSYM
++        parse_dsym(parser)
++      when AppInfo::Format::PROGUARD
++        parse_proguard(parser)
++      else
++        raise AppInfo::UnknownFormatError
++      end
+     end
+ 
+     true
+@@ -38,6 +41,7 @@ class DebugFileTeardownService
+   rescue AppInfo::UnknownFormatError
+     fail_with(I18n.t('active_job.debug_file.failures.unknown_format'))
+   rescue BundleIdNotMatched => e
++    raise "Debug bundle IDs do not match the application: #{e.message}" if strict
+     fail_with(I18n.t('active_job.debug_file.failures.not_matched_bundle_id', bundle_id: e.message))
+   rescue StandardError => e
+     Rails.logger.error("[DebugFileTeardownService] debug file #{@debug_file.id} failed: #{e.class}: #{e.message}")
+diff --git a/app/services/teardown_service.rb b/app/services/teardown_service.rb
+index 33c9c9722..481fb3311 100644
+--- a/app/services/teardown_service.rb
++++ b/app/services/teardown_service.rb
+@@ -11,21 +11,24 @@ class TeardownService
+     @organization = organization
+   end
+ 
+-  def call
++  # Direct uploads already own a parsed archive. Only clean up parsers created here.
++  def call(parser: nil)
++    return process(parser) if parser
++
+     file_type = AppInfo.file_type(file)
+     return if file_type == AppInfo::Format::UNKNOWN
+ 
+-    process
++    process(nil)
+   end
+ 
+   private
+ 
+-  def process
++  def process(existing_parser)
+     checksum = checksum(file)
+     metadata = find_or_initialize_metadata(checksum)
+     return metadata if metadata.persisted?
+ 
+-    parser = AppInfo.parse(file)
++    parser = existing_parser || AppInfo.parse(file)
+     if parser.format == AppInfo::Format::MOBILEPROVISION
+       metadata.name = parser.app_name
+       metadata.platform = :mobileprovision
+@@ -47,22 +50,20 @@ class TeardownService
+       when AppInfo::Platform::HARMONYOS
+         process_harmonyos(parser, metadata)
+       end
+-      parser.clear!
+     end
+ 
+     metadata.assign_initial_ownership(**@ownership, organization_id: persisted_organization_id)
+     metadata.save!
+     metadata
++  ensure
++    parser.clear! if !existing_parser && parser.respond_to?(:clear!)
+   end
+ 
+   def find_or_initialize_metadata(checksum)
+-    org_id = persisted_organization_id
+-    return Metadatum.find_or_initialize_by(checksum: checksum) unless org_id
+-
+-    existing = Metadatum.find_by(checksum: checksum, organization_id: org_id)
+-    return existing if existing
+-
+-    Metadatum.new(checksum: checksum, organization_id: org_id)
++    # Equal bytes may belong to distinct apps, releases or standalone uploads.
++    key = @ownership.merge(checksum: checksum)
++    key[:organization_id] = persisted_organization_id if Metadatum.column_names.include?('organization_id')
++    Metadatum.find_or_initialize_by(key)
+   end
+ 
+   def persisted_organization_id
+@@ -151,8 +152,8 @@ class TeardownService
+       format: cert.format,
+       digest: cert.digest,
+       algorithem: cert.algorithm,
+-      subject: cert.subject(format: :to_a),
+-      issuer: cert.issuer(format: :to_a),
++      subject: certificate_attributes(cert.subject(format: :to_a)),
++      issuer: certificate_attributes(cert.issuer(format: :to_a)),
+       created_at: cert.created_at,
+       expired_at: cert.expired_at,
+       fingerprint: {
+@@ -238,12 +239,20 @@ class TeardownService
+     }
+   end
+ 
++  # OpenSSL returns binary strings for some UTF-8 certificate attributes.
++  def certificate_attributes(entries)
++    entries.map do |key, value, type|
++      [key, value.dup.force_encoding(Encoding::UTF_8).scrub, type]
++    end
++  end
++
+   def process_developer_certs(mobileprovision, metadata)
+     return unless certificates = mobileprovision.certificates
+ 
+     metadata.developer_certs = certificates.each_with_object([]) do |cert, obj|
++      subject = certificate_attributes(cert.subject(format: :to_a))
+       obj << {
+-        name: cert.subject(format: :to_a).find { |name, _,| name == 'CN' }[1].force_encoding('UTF-8'),
++        name: subject.find { |name, _,| name == 'CN' }&.second,
+         version: cert.version,
+         serial: {
+           number: cert.serial,
+@@ -252,8 +261,8 @@ class TeardownService
+         format: cert.format,
+         digest: cert.digest,
+         algorithem: cert.algorithm,
+-        subject: cert.subject(format: :to_a),
+-        issuer: cert.issuer(format: :to_a),
++        subject: subject,
++        issuer: certificate_attributes(cert.issuer(format: :to_a)),
+         created_at: cert.created_at,
+         expired_at: cert.expired_at,
+         fingerprint: {
+diff --git a/app/uploaders/application_uploader.rb b/app/uploaders/application_uploader.rb
+index aece06d6b..2959a9e86 100644
+--- a/app/uploaders/application_uploader.rb
++++ b/app/uploaders/application_uploader.rb
+@@ -1,7 +1,52 @@
+ # frozen_string_literal: true
+ 
+ class ApplicationUploader < CarrierWave::Uploader::Base
+-  storage :file
++  storage(Zealot::Storage::S3.enabled? ? Zealot::Storage::S3 : :file)
++  cache_storage :file
++
++  def object_attribute
++    if model.is_a?(Release)
++      mounted_as.to_sym == :icon ? :icon_object_id : :package_object_id
++    elsif model.is_a?(DebugFile)
++      :stored_object_id
++    end
++  end
++
++  def bound_object
++    id = object_attribute && model[object_attribute]
++    StoredObject.find(id) if id
++  end
++
++  def selected_profile
++    if model.is_a?(Release) && mounted_as.to_sym == :icon && model.package_object
++      model.package_object.storage_profile
++    else
++      model.app.effective_storage_profile
++    end
++  end
++
++  def remote_storage?
++    file.is_a?(Zealot::Storage::S3::File)
++  end
++
++  def stored_file_exists?
++    return false unless file
++
++    remote_storage? ? file.exists? : File.file?(file.path.to_s)
++  end
++
++  def with_local_file(&block)
++    if remote_storage?
++      file.with_local_file(&block)
++    else
++      yield file.path
++    end
++  end
++
++  def signed_download_url(filename:)
++    disposition = ActionDispatch::Http::ContentDisposition.format(disposition: 'attachment', filename: filename)
++    file.url(disposition: disposition)
++  end
+   after :remove, :delete_empty_upstream_dirs
+ 
+   def base_store_dir
+@@ -13,14 +58,15 @@ class ApplicationUploader < CarrierWave::Uploader::Base
+   end
+ 
+   def checksum
+-    chunk = model.send(mounted_as)
+-    @checksum ||= Digest::MD5.hexdigest(chunk.read.to_s)
++    with_local_file { |path| Digest::MD5.file(path).hexdigest }
+   end
+ 
+   protected
+ 
+   # Copy from https://github.com/carrierwaveuploader/carrierwave/wiki/how-to:-make-a-fast-lookup-able-storage-directory-structure
+   def delete_empty_upstream_dirs
++    return if Zealot::Storage::S3.enabled?
++
+     path = ::File.expand_path(store_dir, root)
+     Dir.delete(path) # fails if path not empty dir
+ 
+diff --git a/app/views/debug_files/_platform.html.slim b/app/views/debug_files/_platform.html.slim
+index 1d00b5139..9667454e2 100644
+--- a/app/views/debug_files/_platform.html.slim
++++ b/app/views/debug_files/_platform.html.slim
+@@ -10,7 +10,7 @@ ruby:
+       .d-badge.d-badge-ghost = files.total_count
+     div class="flex items-center gap-2"
+       span class="text-sm font-semibold text-base-content/60" = type_label
+-      - if policy(@app).edit?
++      - if policy(DebugFile.new(app: @app)).new? && !@app.archived?
+         = button_link_to '', new_app_debug_file_path(@app, device_type: platform), 'plus-square', \
+           base_fa: 'fa-regular', class: 'd-btn d-btn-square d-btn-ghost d-btn-sm d-tooltip d-tooltip-left', \
+           data: { tip: "#{t('debug_files.index.upload')} (#{type_label})" }
+diff --git a/app/views/debug_files/new.html.slim b/app/views/debug_files/new.html.slim
+index 0fcdb0bcb..d8f12f4e1 100644
+--- a/app/views/debug_files/new.html.slim
++++ b/app/views/debug_files/new.html.slim
+@@ -9,5 +9,10 @@
+     base_fa: 'fa-regular', data: { tip: t('links.back_to_list') }
+ 
+ .space-y-4
+-  == render 'form'
++  - if Zealot::Storage::S3.enabled?
++    .card
++      .card-body
++        == render 'upload_sessions/form', kind: 'debug', channels: Channel.where(id: @app.channel_ids)
++  - else
++    == render 'form'
+   == render 'help'
+diff --git a/app/views/releases/_upload_button.html.slim b/app/views/releases/_upload_button.html.slim
+index 77a892d13..fd67bf6eb 100644
+--- a/app/views/releases/_upload_button.html.slim
++++ b/app/views/releases/_upload_button.html.slim
+@@ -1,4 +1,4 @@
+-- if policy(app).edit? && !app.archived
++- if policy(channel).upload? && !app.archived
+   = button_link_to t('releases.new.title'), new_channel_release_path(channel), \
+     'plus-square', base_fa: 'fa-regular', \
+     class: 'd-btn d-btn-success w-full', data: { turbo_frame: '_top' }
+diff --git a/app/views/releases/new.html.slim b/app/views/releases/new.html.slim
+index 711c14f12..875fd08d8 100644
+--- a/app/views/releases/new.html.slim
++++ b/app/views/releases/new.html.slim
+@@ -13,4 +13,7 @@
+     h3.card-title
+       = @title
+   .card-body
+-    == render 'form'
++    - if Zealot::Storage::S3.enabled?
++      == render 'upload_sessions/form', kind: 'package', channels: [@channel]
++    - else
++      == render 'form'
+diff --git a/config/initializers/carrierwave.rb b/config/initializers/carrierwave.rb
+index f617fd66e..f4ffbbb27 100644
+--- a/config/initializers/carrierwave.rb
++++ b/config/initializers/carrierwave.rb
+@@ -1,9 +1,21 @@
+ # frozen_string_literal: true
+ 
++require_relative '../../extensions/zealot_s3/lib/zealot/storage/s3'
++require_relative '../../extensions/zealot_s3/lib/zealot/storage/transfer'
++
++Rails.application.config.filter_parameters += [:ticket]
++
++storage = ENV.fetch('ZEALOT_STORAGE', 'file')
++raise ArgumentError, 'ZEALOT_STORAGE must be file or s3' unless %w[file s3].include?(storage)
++if storage == 's3'
++  raise ArgumentError, 'ZEALOT_S3_BUCKET is required' if ENV['ZEALOT_S3_BUCKET'].blank?
++  Zealot::Storage::S3.expires_in
++end
++
+ Rails.configuration.to_prepare do
+   CarrierWave.configure do |config|
+     url_options = Setting.url_options
+     config.asset_host = "#{url_options[:protocol]}#{url_options[:host]}"
+-    config.cache_dir = Rails.root.join('tmp', 'uploads', Rails.env)
++    config.cache_dir = ENV['ZEALOT_PARSER_TMPDIR'] ? File.join(ENV.fetch('ZEALOT_PARSER_TMPDIR'), 'uploads') : Rails.root.join('tmp', 'uploads', Rails.env)
+   end
+-end
+\ No newline at end of file
++end
+diff --git a/config/initializers/good_job.rb b/config/initializers/good_job.rb
+index ac1b97b85..a3e18406e 100644
+--- a/config/initializers/good_job.rb
++++ b/config/initializers/good_job.rb
+@@ -5,7 +5,8 @@ Rails.application.configure do
+   config.good_job.preserve_job_records = true
+   config.good_job.retry_on_unhandled_error = false
+   config.good_job.on_thread_error = ->(exception) { Rails.error.report(exception) }
+-  config.good_job.execution_mode = ENV.fetch('GOOD_JOB_EXECUTION_MODE', 'external').to_sym
++  isolated = ENV['ZEALOT_PARSER_CHILD'] == 'true' || ENV['ZEALOT_RECOVERY_MODE'] == 'true'
++  config.good_job.execution_mode = isolated ? :external : ENV.fetch('ZEALOT_JOB_EXECUTION_MODE', ENV.fetch('GOOD_JOB_EXECUTION_MODE', 'external')).to_sym
+   worker_threads = (ENV['ZEALOT_WORKER_CONCURRENCY'] || '5').to_i.clamp(1, nil)
+   # With a single worker, keep every queue on that thread so webhooks are not
+   # excluded by a zero-thread pool. With multiple workers, reserve one for
+@@ -15,6 +16,7 @@ Rails.application.configure do
+   else
+     '*'
+   end
++  config.good_job.queues = ENV['ZEALOT_JOB_QUEUES'] if ENV['ZEALOT_JOB_QUEUES'].present?
+   config.good_job.threads = worker_threads
+   config.good_job.poll_interval = (ENV['ZEALOT_WORKER_POLL_INTERVAL'] || '30').to_i
+   config.good_job.shutdown_timeout = (ENV['ZEALOT_WORKER_SHUTDOWN_TIMEOUT'] || '30').to_i
+@@ -24,9 +26,21 @@ Rails.application.configure do
+   config.good_job.cleanup_interval_jobs = 1_000
+   config.good_job.cleanup_interval_seconds = 10.minutes
+ 
+-  config.good_job.enable_cron = ENV.fetch('GOOD_JOB_ENABLE_CRON', 'true').casecmp('true').zero?
++  config.good_job.enable_cron = !isolated && ENV.fetch('ZEALOT_ENABLE_CRON', ENV.fetch('GOOD_JOB_ENABLE_CRON', 'true')).casecmp('true').zero?
+ 
+   config.good_job.cron = {
++    reconcile_web_hook_deliveries: {
++      cron: '* * * * *', class: 'ReconcileWebHookDeliveriesJob', description: 'Recover pending webhook delivery scheduling without resending uncertain requests'
++    },
++    reconcile_storage: {
++      cron: '35 3 * * *', class: 'ReconcileStorageJob', description: 'Retire orphan objects and abort unknown stale multipart uploads'
++    },
++    reconcile_uploads: {
++      cron: '*/5 * * * *', class: 'ReconcileUploadsJob', description: 'Recover stalled direct uploads'
++    },
++    purge_stored_objects: {
++      cron: '15 4 * * *', class: 'PurgeStoredObjectsJob', description: 'Purge unreferenced objects after the recovery window'
++    },
+     sync_apple_devices: {
+       cron: '0 0 * * *',
+       class: 'SyncAppleDevicesJob',

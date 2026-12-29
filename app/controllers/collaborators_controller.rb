@@ -78,8 +78,7 @@ class CollaboratorsController < ApplicationController
   private
 
   def set_app
-    @app = App.find(params[:app_id])
-    authorize @app, :update?
+    @app = org_scope(App).find(params[:app_id])
   end
 
   def set_collaborator

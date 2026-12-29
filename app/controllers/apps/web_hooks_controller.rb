@@ -94,16 +94,13 @@ module Apps
       end
     end
 
-    # POST /apps/:app_id/web_hooks/:id/test/:event
+    # GET /apps/:app_id/web_hooks/:id/test/:event
     def test
       raise_if_app_archived!(@app)
       authorize @app, :update?
 
       event = params[:event].presence || 'upload_events'
-      return head :unprocessable_entity unless WebHookDelivery::EVENTS.include?(event)
-      channel = @web_hook.channels.where(id: @app.channel_ids).first
-      return head :unprocessable_entity unless channel
-      AppWebHookJob.perform_later event, @web_hook, channel, current_user.id, test_event: true
+      AppWebHookJob.perform_later event, @web_hook, @web_hook.channels.first, current_user.id
 
       redirect_to app_web_hooks_path(@app), notice: t('admin.web_hooks.messages.success.test')
     end
@@ -115,11 +112,11 @@ module Apps
     end
 
     def load_web_hooks
-      @web_hooks = policy_scope(WebHook).where(channel_id: @app.channel_ids).includes(:channels).order(:id)
+      @web_hooks = WebHook.where(channel_id: @app.channel_ids).includes(:channels).order(:id)
     end
 
     def set_web_hook
-      @web_hook = policy_scope(WebHook).where(channel_id: @app.channel_ids).find(params[:id])
+      @web_hook = WebHook.where(channel_id: @app.channel_ids).find(params[:id])
     end
 
     def selected_channel_ids
@@ -143,8 +140,6 @@ module Apps
     end
 
     def web_hook_attributes
-      raise Pundit::NotAuthorizedError if !current_user.admin? && params.dig(:web_hook, :body).present?
-
       params.require(:web_hook).permit(
         :url, :body, :upload_events, :download_events, :changelog_events
       )

@@ -7,8 +7,7 @@ ruby:
   div class="grid grid-cols-1 md:grid-cols-2 gap-4"
     div
       = f.input :url, required: true
-      - if current_user.admin?
-        = f.input :body, as: :text, input_html: { rows: 10, cols: 10 }
+      = f.input :body, as: :text, input_html: { rows: 10, cols: 10 }
 
     div
       = f.input :channel_ids, collection: channels, as: :check_boxes, \

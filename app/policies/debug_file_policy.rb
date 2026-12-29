@@ -1,10 +1,61 @@
 # frozen_string_literal: true
-class DebugFilePolicy < AppResourcePolicy
-  def create?
-    app ? permitted?(:upload) : Access::AppAccess.scope(user, action: :upload).exists?
+
+class DebugFilePolicy < ApplicationPolicy
+
+  def index?
+    app_user?
   end
-  alias new? create?
-  alias reprocess? create?
-  alias device? show?
-  alias download? show?
+
+  def show?
+    app_user?
+  end
+
+  def new?
+    record_in_org? && api_token_allows_record_app? && manage?
+  end
+
+  def create?
+    record_in_org? && api_token_allows_record_app? && manage?
+  end
+
+  def edit?
+    record_in_org? && api_token_allows_record_app? && manage?
+  end
+
+  def update?
+    record_in_org? && api_token_allows_record_app? && manage?
+  end
+
+  def destroy?
+    record_in_org? && api_token_allows_record_app? && manage?
+  end
+
+  def reprocess?
+    record_in_org? && api_token_allows_record_app? && manage?
+  end
+
+  def device?
+    app_user?
+  end
+
+  def download?
+    show?
+  end
+
+  class Scope < Scope
+    def resolve
+      scope.all
+    end
+  end
+
+  private
+
+  def app_user?
+    return false unless record_in_org? && api_token_allows_record_app?
+    return true if guest_mode? || admin? || manage?
+    return true if app_collaborator?
+    return true if organization_role_present?
+
+    false
+  end
 end

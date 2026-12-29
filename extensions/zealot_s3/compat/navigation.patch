@@ -1,0 +1,269 @@
+diff --git a/app/controllers/dashboards_controller.rb b/app/controllers/dashboards_controller.rb
+index a8c402dc5..9a4c9d29c 100644
+--- a/app/controllers/dashboards_controller.rb
++++ b/app/controllers/dashboards_controller.rb
+@@ -64,23 +64,18 @@ class DashboardsController < ApplicationController
+   end
+ 
+   def user_apps
+-    app_list_base_scope.active.count
++    policy_scope(App).count
+   end
+ 
+   def user_teardowns
+-    scope = org_scope(Metadatum)
+-    return scope.count if guest_access_active? || (current_user.present? && policy(Metadatum).update?)
+-    return 0 unless current_user
+-    return 0 if current_user.guest?
+-
+-    scope.visible_to(current_user, apps: app_list_base_scope).count
++    Access::RecordScope.resolve(current_user, Metadatum).count
+   end
+ 
+   def user_debug_files
+-    DebugFile.where(app_id: app_list_base_scope.select(:id)).count
++    policy_scope(DebugFile).count
+   end
+ 
+   def app_uploads
+-    Release.joins(channel: :scheme).where(schemes: { app_id: app_list_base_scope.select(:id) }).count
++    policy_scope(Release).count
+   end
+ end
+diff --git a/app/controllers/organizations_controller.rb b/app/controllers/organizations_controller.rb
+index e63316f35..45517762c 100644
+--- a/app/controllers/organizations_controller.rb
++++ b/app/controllers/organizations_controller.rb
+@@ -1,11 +1,13 @@
+ # frozen_string_literal: true
+ 
+ class OrganizationsController < ApplicationController
++  # Old menu links and bookmarks should reach the fork's group manager.
+   def new
+-    @title = t('organizations.upsell.title')
++    redirect_to groups_path
+   end
+ 
++  # Never reinterpret an organization submission as a group creation.
+   def create
+-    redirect_to root_path, alert: t('organizations.upsell.title')
++    redirect_to groups_path, status: :see_other
+   end
+ end
+diff --git a/app/frontend/javascript/controllers/theme_controller.js b/app/frontend/javascript/controllers/theme_controller.js
+index 39a6cd195..730f095c3 100644
+--- a/app/frontend/javascript/controllers/theme_controller.js
++++ b/app/frontend/javascript/controllers/theme_controller.js
+@@ -2,7 +2,9 @@ import { Controller } from "@hotwired/stimulus"
+ import { Zealot } from "./zealot"
+ 
+ export default class extends Controller {
++  static targets = ["choice"]
+   static values = {
++    key: String,
+     appearance: String,
+     themes: Object
+   }
+@@ -13,6 +15,10 @@ export default class extends Controller {
+ 
+   connect() {
+     this.setupColorSchemeQuery()
++    try {
++      const mode = localStorage.getItem(this.keyValue)
++      if (["light", "dark", "auto"].includes(mode)) this.override = mode
++    } catch (_) {}
+     this.colorSchemeQuery.addEventListener("change", this.boundColorSchemeChange)
+     this.applyTheme()
+   }
+@@ -31,18 +37,39 @@ export default class extends Controller {
+   }
+ 
+   handleColorSchemeChange() {
+-    if (this.appearanceValue === "auto") {
++    if (this.mode === "auto") {
+       this.applyTheme()
+     }
+   }
+ 
++  get mode() {
++    return this.override || this.appearanceValue
++  }
++
++  changeAppearance(event) {
++    this.override = event.currentTarget.dataset.appearance
++    try { localStorage.setItem(this.keyValue, this.override) } catch (_) {}
++    this.applyTheme()
++    event.currentTarget.blur()
++  }
++
++  resetAppearance() {
++    try { localStorage.removeItem(this.keyValue) } catch (_) {}
++    this.override = null
++  }
++
+   applyTheme() {
++    for (const button of this.choiceTargets) {
++      const selected = button.dataset.appearance === this.mode
++      button.setAttribute("aria-checked", String(selected))
++      button.classList.toggle("d-menu-active", selected)
++    }
+     this.setZealotThemeMode()
+     this.setGoodJobThemeMode()
+   }
+ 
+   setZealotThemeMode() {
+-    const appearance = this.appearanceValue
++    const appearance = this.mode
+     const lightTheme = this.themesValue?.light
+     const darkTheme = this.themesValue?.dark
+ 
+@@ -63,7 +90,7 @@ export default class extends Controller {
+   }
+ 
+   setGoodJobThemeMode() {
+-    const appearance = this.appearanceValue
++    const appearance = this.mode
+     const theme = appearance === "auto"
+       ? (Zealot.isDarkMode ? "dark" : "light")
+       : appearance
+diff --git a/app/views/dashboards/_analytics.html.slim b/app/views/dashboards/_analytics.html.slim
+index b224c36ba..f18a08d74 100644
+--- a/app/views/dashboards/_analytics.html.slim
++++ b/app/views/dashboards/_analytics.html.slim
+@@ -4,7 +4,7 @@
+ div class="d-stats w-full rounded-lg border border-base-300 bg-base-100 shadow-sm shadow-black/5"
+   div class="grid #{grid_rule} gap-1"
+     == render 'widget', title: t('dashboard.analytics.apps'), count: @analytics[:apps], url: apps_path, icon: 'fa-brands fa-adn'
+-    == render 'widget', title: t('dashboard.analytics.debug_files'), count: @analytics[:debug_files], url: nil, icon: 'fa-solid fa-bug'
++    == render 'widget', title: t('dashboard.analytics.debug_files'), count: @analytics[:debug_files], url: debug_files_path, icon: 'fa-solid fa-bug'
+     == render 'widget', title: t('dashboard.analytics.teardowns'), count: @analytics[:teardowns], url: teardowns_path, icon: 'fa-solid fa-layer-group'
+     == render 'widget', title: t('dashboard.analytics.uploads'), count: @analytics[:releases], url: nil, icon: 'fa-solid fa-paper-plane'
+ 
+diff --git a/app/views/devise/registrations/appearance.html.slim b/app/views/devise/registrations/appearance.html.slim
+index 9620e74d5..3ef3f8cfa 100644
+--- a/app/views/devise/registrations/appearance.html.slim
++++ b/app/views/devise/registrations/appearance.html.slim
+@@ -6,7 +6,7 @@
+     .card-header
+       h3.card-title = t('devise.registrations.edit.change_appearance')
+     .card-body
+-      = simple_form_for(resource, as: resource_name, url: registration_path(resource_name), html: { method: :put, id: :change_appearance, data: { turbo: false } }) do |f|
++      = simple_form_for(resource, as: resource_name, url: registration_path(resource_name), html: { method: :put, id: :change_appearance, data: { turbo: false, action: 'submit->theme#resetAppearance' } }) do |f|
+         = hidden_field_tag :section, 'appearance'
+         = f.input :appearance, as: :select, collection: Setting.builtin_appearances, label_method: :last, value_method: :first, include_blank: false
+ 
+diff --git a/app/views/layouts/_content.html.slim b/app/views/layouts/_content.html.slim
+index 4e6f8574c..714600f8d 100644
+--- a/app/views/layouts/_content.html.slim
++++ b/app/views/layouts/_content.html.slim
+@@ -1,5 +1,5 @@
+ // Main content
+-.app-container class="flex-1 px-4 py-2"
++main#main-content.app-container tabindex="-1" class="flex-1 px-4 py-2"
+   == render 'layouts/content_header'
+   .app-container-body
+     == yield
+diff --git a/app/views/layouts/_navigation.html.slim b/app/views/layouts/_navigation.html.slim
+index 3fbba3bc7..6b9263116 100644
+--- a/app/views/layouts/_navigation.html.slim
++++ b/app/views/layouts/_navigation.html.slim
+@@ -12,20 +12,14 @@ div class="d-navbar border-base-300 border-b shadow-none transition-colors"
+     div class="d-navbar-center"
+       == render 'layouts/brand_logo', site_title: Setting.site_title
+   div class="d-navbar-end flex-1 md:flex-3 gap-1.5 pe-3"
+-    - unless devise_page?
+-      - if user_signed_in?
+-        = link_to modal_path('sponsor'), class: 'd-btn d-btn-soft d-btn-circle s-9', aria: { label: t('layouts.donate') }, data: { turbo_stream: true } do
+-          i.fa-regular.fa-heart.text-red-500
+-      - else
+-        / Mobile: circle button
+-        .md:hidden
+-          = link_to modal_path('sponsor'), class: 'd-btn d-btn-soft d-btn-circle s-9', aria: { label: t('layouts.donate') }, data: { turbo_stream: true } do
+-            i.fa-regular.fa-heart.text-red-500
+-        / Desktop: default button with text
+-        .hidden.md:block
+-          = link_to modal_path('sponsor'), class: 'd-btn d-btn-soft', data: { turbo_stream: true } do
+-            i.fa-regular.fa-heart.text-red-500
+-            = t('layouts.donate')
++    .d-dropdown.d-dropdown-end.theme-switch
++      button.d-btn.d-btn-ghost.d-btn-circle type="button" tabindex="0" aria-label=t('ui.theme', default: 'Appearance')
++        i.fa-solid.fa-circle-half-stroke aria-hidden="true"
++      ul.d-dropdown-content.d-menu.bg-base-100.rounded-box.shadow.z-50.w-40 tabindex="0" role="menu"
++        - Setting.builtin_appearances.each do |mode, label|
++          li role="none"
++            button type="button" role="menuitemradio" data-theme-target="choice" data-action="theme#changeAppearance" data-appearance=mode
++              = label
+     - if user_signed_in?
+       div class="d-dropdown d-dropdown-end"
+         div class="d-btn d-btn-ghost d-btn-circle d-avatar d-avatar-placeholder" tabindex="0" role="button" aria-label=current_user.username
+diff --git a/app/views/layouts/_sidebar.html.slim b/app/views/layouts/_sidebar.html.slim
+index f55a14265..7cc652a83 100644
+--- a/app/views/layouts/_sidebar.html.slim
++++ b/app/views/layouts/_sidebar.html.slim
+@@ -8,9 +8,6 @@
+     .m-3
+       == render 'layouts/brand_logo', site_title: Setting.site_title
+ 
+-    - unless in_admin_context || in_account_context
+-      == render 'layouts/organizations'
+-
+     ul class="d-menu d-menu-lg w-full grow"
+       - if in_admin_context
+         == render 'shared/sidebar/admin'
+diff --git a/app/views/layouts/application.html.slim b/app/views/layouts/application.html.slim
+index 85f4428d1..b8f036470 100644
+--- a/app/views/layouts/application.html.slim
++++ b/app/views/layouts/application.html.slim
+@@ -14,15 +14,21 @@ html lang="#{I18n.locale}" data-theme=active_theme
+     == vite_stylesheet_tag 'critical', 'data-turbolinks-track': 'reload' if Rails.env.development?
+     == vite_stylesheet_tag 'application', 'data-turbolinks-track': 'reload'
+     == vite_javascript_tag 'application', defer: true, type: :module, 'data-turbolinks-track': 'reload'
++    css:
++      .app-icon { background-color: white; }
++      .skip-link { position: fixed; left: 1rem; top: 1rem; z-index: 9999; }
++      .skip-link:not(:focus) { transform: translateY(-200%); }
+     == yield :header_tags
+     == action_cable_meta_tag
+     == csrf_meta_tags
+ 
+   body[
+     data-controller="theme"
++    data-theme-key-value="zealot:appearance:#{current_user&.id || 'guest'}"
+     data-theme-appearance-value=active_appearance
+     data-theme-themes-value=site_themes
+   ]
++    a.skip-link.d-btn.d-btn-primary href="#main-content" data-turbo="false" = t('ui.skip_content')
+     == render 'layouts/announcement_bar'
+     .d-drawer.bg-base-100[
+       class="md:d-drawer-open"
+diff --git a/app/views/shared/sidebar/_admin.html.slim b/app/views/shared/sidebar/_admin.html.slim
+index f5c0e3f35..560fc763a 100644
+--- a/app/views/shared/sidebar/_admin.html.slim
++++ b/app/views/shared/sidebar/_admin.html.slim
+@@ -6,6 +6,8 @@ li.my-2.border-t.border-base-300.pointer-events-none role="separator"
+ 
+ .d-divider class="my-1 w-full self-center max-w-7 flex pb-2 d-is-drawer-open:hidden"
+ li class="d-menu-title mt-2 font-bold text-md pb-2 d-is-drawer-close:hidden" = t('layouts.admin_section')
++= sidebar_link_to 'fa-solid fa-folder', groups_path, text: '应用分组与授权'
++= sidebar_link_to 'fa-solid fa-cloud', storage_profiles_path, text: '对象存储（S3 / OSS）'
+ = sidebar_link_to 'fa-solid fa-user', admin_users_path, text: t('admin.users.title')
+ = sidebar_link_to 'fa-solid fa-anchor', admin_web_hooks_path, text: t('web_hooks.title')
+ = sidebar_link_to 'fa-solid fa-key', admin_apple_keys_path, text: t('admin.apple_keys.title')
+diff --git a/app/views/shared/sidebar/_primary.html.slim b/app/views/shared/sidebar/_primary.html.slim
+index f0dac6461..d419d2bb2 100644
+--- a/app/views/shared/sidebar/_primary.html.slim
++++ b/app/views/shared/sidebar/_primary.html.slim
+@@ -2,8 +2,8 @@
+ 
+ = sidebar_link_to 'fa-brands fa-adn', apps_path, text: t('apps.title')
+ 
+-- if can_manage_org_members?
+-  - if defined?(Zealot::Pro) && Zealot::Pro.enabled?(:multi_org)
+-    = sidebar_link_to 'fa-solid fa-users', members_path, text: t('organizations.members.title'), active: (controller_name == 'members')
+-  - else
+-    = sidebar_link_to 'fa-solid fa-users', organization_members_path, text: t('organizations.members.title'), data: { turbo_frame: :modal }
++- if user_signed_in?
++  = sidebar_link_to 'fa-solid fa-bug', debug_files_path, text: t('debug_files.title')
++  = sidebar_link_to 'fa-solid fa-users', groups_path, text: '应用分组与授权'
++  - if current_user.admin?
++    = sidebar_link_to 'fa-solid fa-database', storage_profiles_path, text: '对象存储（S3 / OSS）'

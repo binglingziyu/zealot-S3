@@ -9,10 +9,6 @@ module UserRoles
     scope :members, -> { where(role: :member) }
   end
 
-  def manage?(app: nil)
-    admin? || (app && Access::AppAccess.allowed?(self, app, action: :manage))
-  end
-
   def guest?
     false
   end

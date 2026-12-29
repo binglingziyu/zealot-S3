@@ -1,5 +1,5 @@
 - content_for :title do
-  = logged_in_or_without_auth?(@release) ? @release.app_name : t('releases.show.enter_password')
+  = @release.app_name
 
 - if logged_in_or_without_auth?(@release)
   == render @release, app: @release.app, channel: @release.channel

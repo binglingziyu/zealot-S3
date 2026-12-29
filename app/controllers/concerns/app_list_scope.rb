@@ -8,7 +8,19 @@ module AppListScope
   private
 
   def app_list_base_scope
-    org_scope(Access::AppAccess.scope(current_user))
+    # `policy(App)` reads the effective role for the workspace (System Admin or
+    # a Pro organization admin) instead of the raw global flag.
+    scope = if policy(App).admin? || guest_access_active?
+              App.all
+            elsif pro_multi_org_enabled? && current_org_member?
+              App.all
+            elsif current_user&.respond_to?(:apps)
+              current_user.apps
+            else
+              App.none
+            end
+
+    respond_to?(:org_scope) ? org_scope(scope) : scope
   end
 
   def current_org_member?

@@ -1,9 +1,8 @@
-const {chromium} = require('playwright');
+const { localBrowser } = require('./local.cjs');
 const fs = require('fs');
 (async () => {
  const fixture = JSON.parse(fs.readFileSync('/tmp/zealot-browser-fixture.json'));
- const browser = await chromium.launch({channel:'chrome',headless:true});
- const page = await browser.newPage({viewport:{width:1365,height:1000}});
+ const { browser, page } = await localBrowser();
  const traffic=[], errors=[], observations=[];
  page.on('pageerror',e=>errors.push(e.message));
  page.on('request',r=>{ if(['POST','PUT','DELETE'].includes(r.method())) observations.push((async()=>{const u=new URL(r.url()); const headers=await r.allHeaders(); traffic.push({method:r.method(),port:u.port,path:u.pathname,bytes:r.postDataBuffer()?.length||Number(headers['content-length'])||0});})()); });

@@ -87,7 +87,6 @@ class Api::Apps::UploadController < Api::BaseController
   def update_channel_if_needed
     return if channel_params.blank?
 
-    authorize @channel, :update?
     @channel.update!(channel_params)
   end
 
@@ -148,10 +147,7 @@ class Api::Apps::UploadController < Api::BaseController
     @channel_params ||= -> {
       obj = {}
       append_present_value_from_params(obj, :slug)
-      if params[:password].present?
-        obj[:share_mode] = 'password'
-        obj[:share_password] = params[:password]
-      end
+      append_present_value_from_params(obj, :password)
       append_present_value_from_params(obj, :git_url)
       append_present_value_from_params(obj, :download_filename_type)
       obj
@@ -173,7 +169,6 @@ class Api::Apps::UploadController < Api::BaseController
     @channel = Channel.find_by(key: params[:channel_key])
     raise ActiveRecord::RecordNotFound, t('releases.messages.errors.not_found_app') unless @channel
 
-    authorize @channel, :upload?
     raise_if_app_archived!(@channel.app)
   end
 

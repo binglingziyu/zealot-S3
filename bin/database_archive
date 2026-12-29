@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require_relative '../config/boot'
-require_relative '../lib/zealot/database_archive'
+require_relative '../extensions/zealot_s3/lib/zealot/database_archive'
 ENV['RAILS_ENV'] ||= 'production'
 
 action = ARGV.shift

@@ -58,7 +58,7 @@ module AppsHelper
   end
 
   def logged_in_or_without_auth?(release)
-    Access::AppAccess.allowed?(current_user, release.app) || release.cookie_password_matched?(cookies)
+    user_signed_in? || matched_password?(release)
   end
 
   def matched_password?(release)

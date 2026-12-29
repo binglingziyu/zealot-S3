@@ -5,14 +5,10 @@ class Release < ApplicationRecord
 
   include ReleaseUrl
   include ReleaseAuth
-  include ReleaseParser
   include RecentlyReleasesCacheable
   include ImmutableOwnership
 
   immutable_ownership_keys :channel_id
-
-  belongs_to :package_object, class_name: "StoredObject", optional: true
-  belongs_to :icon_object, class_name: "StoredObject", optional: true
 
   mount_uploader :file, AppFileUploader
   mount_uploader :icon, AppIconUploader
@@ -107,13 +103,13 @@ class Release < ApplicationRecord
   def file?
     return false if file.blank?
 
-    file.stored_file_exists?
+    File.exist?(file.path)
   end
 
   def file_extname
-    return '.zip' if file.blank?
+    return '.zip' if file.blank? || !File.file?(file&.path)
 
-    File.extname(file.identifier.to_s)
+    File.extname(file.path)
   end
 
   def download_filename

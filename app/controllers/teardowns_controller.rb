@@ -3,7 +3,6 @@
 class TeardownsController < ApplicationController
   include AppListScope
 
-  before_action :authenticate_user!, except: :show
   before_action :set_app
   before_action :set_metadata, only: %i[show destroy]
 
@@ -72,12 +71,28 @@ class TeardownsController < ApplicationController
   def set_app
     return if params[:app_id].blank?
 
-    @app = policy_scope(App).find(params[:app_id])
+    @app = org_scope(App).find(params[:app_id])
   end
 
+  # Everything the visitor may see: the whole list for managers and guests,
+  # their own uploads and the uploads of their apps otherwise.
   def metadata_scope
     scope = @app ? app_metadata : org_scope(Metadatum)
-    current_user&.admin? ? scope : Access::RecordScope.resolve(current_user, scope)
+    return scope if sees_all_teardowns?
+    return scope.none unless current_user
+    return scope.none if current_user.guest?
+
+    scope.visible_to(current_user, apps: app_list_base_scope)
+  end
+
+  # A System Admin, a guest-mode visitor, or anyone who may manage the current
+  # app sees the entire scope. This is the effective role from the app policy,
+  # not the legacy global `developer` role.
+  def sees_all_teardowns?
+    return true if guest_access_active?
+    return policy(@app).update? if @app
+
+    current_user.present? && policy(Metadatum).update?
   end
 
   # What belongs to the app: uploaded inside the app or parsed from a release

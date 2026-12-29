@@ -7,7 +7,7 @@ div.d-join
       - events.each do |event|
         li = link_to t("simple_form.labels.web_hook.#{event}"), \
           test_app_web_hook_path(app, web_hook, event), \
-          data: { turbo_method: :post }
+          data: { turbo: false }
   = button_link_to '', edit_app_web_hook_path(app, web_hook), 'edit', \
     class: 'd-join-item d-btn d-btn-sm d-tooltip', \
     data: { tip: t('web_hooks.edit.title'), turbo_frame: :modal }

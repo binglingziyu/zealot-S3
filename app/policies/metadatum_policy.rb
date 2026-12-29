@@ -1,27 +1,44 @@
 # frozen_string_literal: true
-class MetadatumPolicy < ApplicationPolicy
-  def show?
-    return false unless user
-    return Access::AppAccess.allowed?(user, record.app) if record.app
 
-    user.admin? || record.user_id == user.id
+class MetadatumPolicy < ApplicationPolicy
+
+  def show?
+    return false unless record_in_org?
+    return true if user_signed_in?
+    return true if guest? && guest_mode?
+
+    false
   end
 
   def new?
-    user.present?
+    user_signed_in?
   end
-  alias create? new?
+
+  def create?
+    record_in_org? && user_signed_in?
+  end
+
+  # Workspace-wide teardown management. The teardown list and the dashboard
+  # count call this with the Metadatum class, not a row, so it answers only
+  # "may this visitor see every teardown?". Per-row ownership and app grants
+  # stay in show?/destroy?.
+  def update?
+    record_in_org? && user_signed_in? && admin?
+  end
 
   def destroy?
-    return false unless user
-    return Access::AppAccess.allowed?(user, record.app, action: :manage) if record.app
-
-    user.admin? || record.user_id == user.id
+    record_in_org? && user_signed_in? && (owner? || manage?)
   end
 
-  class Scope < ApplicationPolicy::Scope
+  class Scope < Scope
     def resolve
-      Access::RecordScope.resolve(user, scope)
+      org_scope
     end
+  end
+
+  private
+
+  def owner?
+    record.user == user
   end
 end

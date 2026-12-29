@@ -2,9 +2,7 @@ import { Controller } from "@hotwired/stimulus"
 import { Zealot } from "./zealot"
 
 export default class extends Controller {
-  static targets = ["choice"]
   static values = {
-    key: String,
     appearance: String,
     themes: Object
   }
@@ -15,10 +13,6 @@ export default class extends Controller {
 
   connect() {
     this.setupColorSchemeQuery()
-    try {
-      const mode = localStorage.getItem(this.keyValue)
-      if (["light", "dark", "auto"].includes(mode)) this.override = mode
-    } catch (_) {}
     this.colorSchemeQuery.addEventListener("change", this.boundColorSchemeChange)
     this.applyTheme()
   }
@@ -37,39 +31,18 @@ export default class extends Controller {
   }
 
   handleColorSchemeChange() {
-    if (this.mode === "auto") {
+    if (this.appearanceValue === "auto") {
       this.applyTheme()
     }
   }
 
-  get mode() {
-    return this.override || this.appearanceValue
-  }
-
-  changeAppearance(event) {
-    this.override = event.currentTarget.dataset.appearance
-    try { localStorage.setItem(this.keyValue, this.override) } catch (_) {}
-    this.applyTheme()
-    event.currentTarget.blur()
-  }
-
-  resetAppearance() {
-    try { localStorage.removeItem(this.keyValue) } catch (_) {}
-    this.override = null
-  }
-
   applyTheme() {
-    for (const button of this.choiceTargets) {
-      const selected = button.dataset.appearance === this.mode
-      button.setAttribute("aria-checked", String(selected))
-      button.classList.toggle("d-menu-active", selected)
-    }
     this.setZealotThemeMode()
     this.setGoodJobThemeMode()
   }
 
   setZealotThemeMode() {
-    const appearance = this.mode
+    const appearance = this.appearanceValue
     const lightTheme = this.themesValue?.light
     const darkTheme = this.themesValue?.dark
 
@@ -90,7 +63,7 @@ export default class extends Controller {
   }
 
   setGoodJobThemeMode() {
-    const appearance = this.mode
+    const appearance = this.appearanceValue
     const theme = appearance === "auto"
       ? (Zealot.isDarkMode ? "dark" : "light")
       : appearance

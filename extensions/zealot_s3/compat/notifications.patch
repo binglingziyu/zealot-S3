@@ -1,0 +1,342 @@
+diff --git a/app/controllers/admin/web_hooks_controller.rb b/app/controllers/admin/web_hooks_controller.rb
+index 115c40947..729a99f4d 100644
+--- a/app/controllers/admin/web_hooks_controller.rb
++++ b/app/controllers/admin/web_hooks_controller.rb
+@@ -1,6 +1,8 @@
+ # frozen_string_literal: true
+ 
+ class Admin::WebHooksController < ApplicationController
++  before_action :authenticate_user!
++  before_action { raise Pundit::NotAuthorizedError unless current_user.admin? }
+   before_action :set_web_hook, only: %i[edit update destroy]
+ 
+   def index
+diff --git a/app/controllers/apps/web_hooks_controller.rb b/app/controllers/apps/web_hooks_controller.rb
+index 2fd8b92b5..cced412bc 100644
+--- a/app/controllers/apps/web_hooks_controller.rb
++++ b/app/controllers/apps/web_hooks_controller.rb
+@@ -94,13 +94,16 @@ module Apps
+       end
+     end
+ 
+-    # GET /apps/:app_id/web_hooks/:id/test/:event
++    # POST /apps/:app_id/web_hooks/:id/test/:event
+     def test
+       raise_if_app_archived!(@app)
+       authorize @app, :update?
+ 
+       event = params[:event].presence || 'upload_events'
+-      AppWebHookJob.perform_later event, @web_hook, @web_hook.channels.first, current_user.id
++      return head :unprocessable_entity unless WebHookDelivery::EVENTS.include?(event)
++      channel = @web_hook.channels.where(id: @app.channel_ids).first
++      return head :unprocessable_entity unless channel
++      AppWebHookJob.perform_later event, @web_hook, channel, current_user.id, test_event: true
+ 
+       redirect_to app_web_hooks_path(@app), notice: t('admin.web_hooks.messages.success.test')
+     end
+@@ -112,11 +115,11 @@ module Apps
+     end
+ 
+     def load_web_hooks
+-      @web_hooks = WebHook.where(channel_id: @app.channel_ids).includes(:channels).order(:id)
++      @web_hooks = policy_scope(WebHook).where(channel_id: @app.channel_ids).includes(:channels).order(:id)
+     end
+ 
+     def set_web_hook
+-      @web_hook = WebHook.where(channel_id: @app.channel_ids).find(params[:id])
++      @web_hook = policy_scope(WebHook).where(channel_id: @app.channel_ids).find(params[:id])
+     end
+ 
+     def selected_channel_ids
+@@ -140,6 +143,8 @@ module Apps
+     end
+ 
+     def web_hook_attributes
++      raise Pundit::NotAuthorizedError if !current_user.admin? && params.dig(:web_hook, :body).present?
++
+       params.require(:web_hook).permit(
+         :url, :body, :upload_events, :download_events, :changelog_events
+       )
+diff --git a/app/controllers/web_hooks_controller.rb b/app/controllers/web_hooks_controller.rb
+index a302e1534..b69f0c1b5 100644
+--- a/app/controllers/web_hooks_controller.rb
++++ b/app/controllers/web_hooks_controller.rb
+@@ -8,74 +8,87 @@ class WebHooksController < ApplicationController
+   before_action :set_web_hook, except: [:create]
+ 
+   def create
+-    authorize @channel, :update?
+-
+-    @web_hook = WebHook.new(web_hook_params.merge(channel_id: @channel.id))
++    # Reserve custom templates for platform admins.
++    raise Pundit::NotAuthorizedError if !current_user.admin? && params.dig(:web_hook, :body).present?
++    @web_hook = WebHook.new(web_hook_params)
++    @web_hook.channel_id = @channel.id
++    authorize @web_hook
+     unless @web_hook.save
+       return redirect_to_channel_url status: :see_other, alert: @web_hook.errors.full_messages.join(', ')
+     end
+ 
+     @channel.web_hooks << @web_hook
+-
+-    flash.now[:notice] = t('activerecord.success.create', key: t('web_hooks.title'))
+-    redirect_to_channel_url 
++    audit('create')
++    redirect_to_channel_url notice: t('activerecord.success.create', key: t('web_hooks.title'))
+   end
+ 
+   def destroy
+-    authorize @channel, :update?
++    authorize @web_hook
+     @web_hook.destroy
+-
+-    flash.now[:notice] = t('activerecord.success.destroy', key: t('web_hooks.title'))
+-    redirect_to_channel_url status: :see_other
++    audit('destroy')
++    redirect_to_channel_url notice: t('activerecord.success.destroy', key: t('web_hooks.title')), status: :see_other
+   end
+ 
+   def disable
+-    authorize @channel, :update?
++    authorize @web_hook
+     @channel.web_hooks.delete @web_hook
+-
+-    flash.now[:notice] = t('admin.web_hooks.messages.success.disable')
+-    redirect_to_channel_url
++    audit('disable')
++    redirect_to_channel_url notice: t('admin.web_hooks.messages.success.disable')
+   end
+ 
+   def enable
+-    authorize @channel, :update?
+-    @web_hook.channels << @channel
+-
+-    flash.now[:notice] = t('admin.web_hooks.messages.success.enable')
+-    redirect_to channel_url(@channel, anchor: 'enabled')
++    authorize @web_hook
++    @web_hook.with_lock do
++      @web_hook.channels << @channel unless @web_hook.channels.exists?(@channel.id)
++    end
++    audit('enable')
++    redirect_to channel_url(@channel, anchor: 'enabled'), notice: t('admin.web_hooks.messages.success.enable')
+   end
+ 
+   def test
+-    authorize @channel, :update?
++    authorize @web_hook
+     event = params[:event] || 'upload_events'
+-    AppWebHookJob.perform_later event, @web_hook, @channel, current_user.id
++    return head :unprocessable_entity unless %w[upload_events download_events changelog_events].include?(event)
++    release = @channel.releases.last
++    return redirect_to_channel_url(alert: t('web_hook_deliveries.no_release')) unless release
++    WebHookDelivery.enqueue(event: event, web_hook: @web_hook, release: release, user: current_user,
++      key: "test:#{SecureRandom.uuid}", test_event: true)
++    redirect_to_channel_url notice: t('admin.web_hooks.messages.success.test')
++  end
++
++  def deliveries
++    authorize @web_hook, :show?
++    @deliveries = WebHookDelivery.where(web_hook: @web_hook, channel: @channel).order(created_at: :desc).page(params[:page]).per(30)
++    respond_to do |format|
++      format.html
++      format.json { render json: @deliveries.as_json(only: %i[id event_name release_id state attempts response_status error_class created_at attempted_at]) }
++    end
++  end
+ 
+-    flash.now[:notice] = t('admin.web_hooks.messages.success.test')
+-    redirect_to_channel_url
++  def retry_delivery
++    authorize @web_hook, :update?
++    delivery = WebHookDelivery.where(web_hook: @web_hook, channel: @channel).find(params[:delivery_id])
++    delivery.retry_delivery!(current_user)
++    redirect_to deliveries_channel_web_hook_path(@channel, @web_hook), status: :see_other, notice: t('web_hook_deliveries.queued')
++  rescue ArgumentError => error
++    redirect_to deliveries_channel_web_hook_path(@channel, @web_hook), status: :see_other, alert: error.message
+   end
+ 
+   private
+ 
++  def audit(action)
++    AuditEvent.record!(user: current_user, action: "webhook.#{action}", subject: @web_hook, details: { channel_id: @channel.id })
++  end
++
+   def set_channel
+     @channel = Channel.friendly.find(params[:channel_id])
++    authorize @channel, :update?
+     raise_if_app_archived!(@channel.app)
+   end
+ 
+-  # The channel route may only touch hooks of this channel. `enable` is the one
+-  # exception: it takes a hook shared from another channel, but that channel
+-  # still has to belong to the same app.
+   def set_web_hook
+-    @web_hook = WebHook.find(params[:id])
+-    raise ActiveRecord::RecordNotFound unless web_hook_reachable?
+-  end
+-
+-  def web_hook_reachable?
+-    if action_name == 'enable'
+-      app_id = @channel.scheme.app_id
+-      return @web_hook.channels.any? { |channel| channel.scheme.app_id == app_id }
+-    end
+-
+-    @channel.web_hooks.exists?(@web_hook.id)
++    @web_hook = policy_scope(WebHook).find(params[:id])
++    raise ActiveRecord::RecordNotFound unless action_name == 'enable' || @channel.web_hooks.exists?(@web_hook.id)
+   end
+ 
+   def web_hook_params
+diff --git a/app/services/web_hook_service.rb b/app/services/web_hook_service.rb
+index 203a9154e..c640739c2 100644
+--- a/app/services/web_hook_service.rb
++++ b/app/services/web_hook_service.rb
+@@ -22,9 +22,8 @@ class WebHookService
+   end
+ 
+   def call
+-    matching_web_hooks.find_each do |web_hook|
+-      AppWebHookJob.perform_later(@event_column, web_hook, @release, @user&.id)
+-    end
++    return unless @release
++    @channel.perform_web_hook(@event_column, @user&.id, release: @release)
+   end
+ 
+   private
+@@ -32,8 +31,4 @@ class WebHookService
+   def normalize_event(event)
+     EVENT_MAPPING[event.to_sym] || event.to_s
+   end
+-
+-  def matching_web_hooks
+-    @channel.web_hooks.where(@event_column => 1)
+-  end
+ end
+diff --git a/app/views/apps/web_hooks/_actions.html.slim b/app/views/apps/web_hooks/_actions.html.slim
+index 7a7a280a9..e4d841d55 100644
+--- a/app/views/apps/web_hooks/_actions.html.slim
++++ b/app/views/apps/web_hooks/_actions.html.slim
+@@ -7,7 +7,7 @@ div.d-join
+       - events.each do |event|
+         li = link_to t("simple_form.labels.web_hook.#{event}"), \
+           test_app_web_hook_path(app, web_hook, event), \
+-          data: { turbo: false }
++          data: { turbo_method: :post }
+   = button_link_to '', edit_app_web_hook_path(app, web_hook), 'edit', \
+     class: 'd-join-item d-btn d-btn-sm d-tooltip', \
+     data: { tip: t('web_hooks.edit.title'), turbo_frame: :modal }
+diff --git a/app/views/apps/web_hooks/_form.html.slim b/app/views/apps/web_hooks/_form.html.slim
+index b5622213b..f93dddbd0 100644
+--- a/app/views/apps/web_hooks/_form.html.slim
++++ b/app/views/apps/web_hooks/_form.html.slim
+@@ -7,7 +7,8 @@ ruby:
+   div class="grid grid-cols-1 md:grid-cols-2 gap-4"
+     div
+       = f.input :url, required: true
+-      = f.input :body, as: :text, input_html: { rows: 10, cols: 10 }
++      - if current_user.admin?
++        = f.input :body, as: :text, input_html: { rows: 10, cols: 10 }
+ 
+     div
+       = f.input :channel_ids, collection: channels, as: :check_boxes, \
+diff --git a/app/views/channels/_web_hooks.slim b/app/views/channels/_web_hooks.slim
+index c51b4d32a..8f31d7c64 100644
+--- a/app/views/channels/_web_hooks.slim
++++ b/app/views/channels/_web_hooks.slim
+@@ -1,5 +1,5 @@
+-.card.mb-3
+-  .card-header
++details.card.mb-3
++  summary.card-header.cursor-pointer
+     h3.card-title
+       i.fa-solid.fa-anchor
+       = t('web_hooks.title')
+diff --git a/app/views/web_hooks/_form.html.slim b/app/views/web_hooks/_form.html.slim
+index 84f105f00..ccbab092e 100644
+--- a/app/views/web_hooks/_form.html.slim
++++ b/app/views/web_hooks/_form.html.slim
+@@ -3,7 +3,8 @@
+   
+   = f.input :channel_id, as: :hidden, input_html: { value: channel.id }
+   = f.input :url, required: true
+-  = f.input :body, as: :text, input_html: { rows: 18, cols: 10 }
++  - if current_user.admin?
++    = f.input :body, as: :text, input_html: { rows: 18, cols: 10 }
+   div class="flex justify-start items-center gap-6 mx-2"
+     = f.input :upload_events, as: :boolean, input_html: { checked: true }
+     = f.input :download_events, as: :boolean
+diff --git a/app/views/web_hooks/_item.html.slim b/app/views/web_hooks/_item.html.slim
+index 9d08dae96..cf4945d30 100644
+--- a/app/views/web_hooks/_item.html.slim
++++ b/app/views/web_hooks/_item.html.slim
+@@ -22,6 +22,7 @@ tr
+   - unless channel.app.archived
+     td class="px-0"
+       - if type == :enabled
++        = link_to t('web_hook_deliveries.title'), deliveries_channel_web_hook_path(channel, web_hook), data: { turbo_frame: '_top' }, class: 'd-link'
+         div.d-join
+           div class="d-dropdown d-dropdown-top d-dropdown-end"
+             button class="d-btn d-join-item d-tooltip" data-tip=t('web_hooks.test')
+@@ -31,7 +32,7 @@ tr
+               - events.each do |event|
+                 li = link_to t("simple_form.labels.web_hook.#{event}"), \
+                   test_channel_web_hook_path(channel, web_hook, event), \
+-                  data: { turbo: false }
++                  data: { turbo_method: :post }
+           - if web_hook.channel_id == channel.id
+             = button_link_to '', channel_web_hook_path(channel, web_hook), 'trash-alt', \
+               class: 'd-btn text-error d-tooltip', \
+@@ -40,9 +41,9 @@ tr
+             / MUST disable turbo to avoid pre-fetching issue
+             = button_link_to '', disable_channel_web_hook_path(channel, web_hook), 'link-slash', \
+               class: 'd-btn d-join-item text-warning d-tooltip', \
+-              data: { tip: t('web_hooks.disable'), turbo: false }
++              data: { tip: t('web_hooks.disable'), turbo_method: :post }
+       - elsif type == :shared
+         / MUST disable turbo to avoid pre-fetching issue
+         = button_link_to '', enable_channel_web_hook_path(channel, web_hook), 'link', \
+           class: 'd-btn-sm d-tooltip d-tooltip-left', \
+-          data: { tip: t('web_hooks.enable'), turbo: false }
++          data: { tip: t('web_hooks.enable'), turbo_method: :post }
+diff --git a/app/views/web_hooks/_tab_enabled.html.slim b/app/views/web_hooks/_tab_enabled.html.slim
+index ed9ea0a70..0e3f1e2db 100644
+--- a/app/views/web_hooks/_tab_enabled.html.slim
++++ b/app/views/web_hooks/_tab_enabled.html.slim
+@@ -1,13 +1,14 @@
++- hooks = policy_scope(WebHook).where(id: channel.web_hooks.select(:id))
+ input.d-tab[
+   name="webhook-tab"
+   type="radio"
+   checked="true"
+-  aria-label="#{t('web_hooks.enable')} (#{channel.enabled_web_hooks_count})"
++  aria-label="#{t('web_hooks.enable')} (#{hooks.size})"
+ ]
+ div class="d-tab-content bg-base-100 border-base-300 px-5 py-3 overflow-x-auto"
+-  - if channel.enabled_web_hooks_count > 0
++  - if hooks.size > 0
+     table class="d-table"
+-      - channel.web_hooks.all.each do |web_hook|
++      - hooks.each do |web_hook|
+         == render 'web_hooks/item', channel: channel, web_hook: web_hook, type: :enabled
+   - else
+     == render 'web_hooks/not_found'
+diff --git a/app/views/web_hooks/_tab_shared.html.slim b/app/views/web_hooks/_tab_shared.html.slim
+index f8927fe42..6fb8b9f89 100644
+--- a/app/views/web_hooks/_tab_shared.html.slim
++++ b/app/views/web_hooks/_tab_shared.html.slim
+@@ -1,12 +1,13 @@
++- hooks = policy_scope(WebHook).where(id: channel.available_web_hooks.map(&:id))
+ input.d-tab[
+   name="webhook-tab"
+   type="radio"
+-  aria-label="#{t('web_hooks.shared')} (#{channel.available_web_hooks_count})"
++  aria-label="#{t('web_hooks.shared')} (#{hooks.size})"
+ ]
+ div class="d-tab-content bg-base-100 border-base-300 px-5 py-3 overflow-x-auto"
+-  - if channel.available_web_hooks_count > 0
++  - if hooks.size > 0
+     table class="d-table"
+-      - channel.available_web_hooks.each do |web_hook|
++      - hooks.each do |web_hook|
+         == render 'web_hooks/item', channel: channel, web_hook: web_hook, type: :shared
+   - else
+     == render 'web_hooks/not_found'

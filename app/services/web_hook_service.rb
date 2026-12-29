@@ -22,13 +22,18 @@ class WebHookService
   end
 
   def call
-    return unless @release
-    @channel.perform_web_hook(@event_column, @user&.id, release: @release)
+    matching_web_hooks.find_each do |web_hook|
+      AppWebHookJob.perform_later(@event_column, web_hook, @release, @user&.id)
+    end
   end
 
   private
 
   def normalize_event(event)
     EVENT_MAPPING[event.to_sym] || event.to_s
+  end
+
+  def matching_web_hooks
+    @channel.web_hooks.where(@event_column => 1)
   end
 end

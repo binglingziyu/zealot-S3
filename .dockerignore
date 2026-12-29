@@ -4,6 +4,7 @@
 #ruby
 specifications/*
 extensions/*
+!extensions/zealot_s3
 gems/*
 build_info/*
 cache/*

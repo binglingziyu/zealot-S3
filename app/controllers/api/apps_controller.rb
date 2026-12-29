@@ -4,11 +4,7 @@ class Api::AppsController < Api::BaseController
   include AppArchived
 
   before_action :validate_user_token
-  before_action :set_app, only: %i[show update destroy available_storage]
-
-  def available_storage
-    render json: Storage::Selection.for_app(current_user, @app).order(:id).map { |profile| { id: profile.id, name: profile.name, system_default: profile.system_default? } }
-  end
+  before_action :set_app, only: %i[show update destroy]
 
   # GET /api/apps
   def index
@@ -41,7 +37,7 @@ class Api::AppsController < Api::BaseController
       @app.organization_id = current_org.id
     end
     authorize @app
-    Access::AppSettings.validate!(current_user, @app)
+
     @app.save!
     @app.create_owner(current_user)
 
@@ -52,9 +48,7 @@ class Api::AppsController < Api::BaseController
   def update
     raise_if_app_archived!(@app)
 
-    @app.assign_attributes(app_params)
-    Access::AppSettings.validate!(current_user, @app)
-    @app.save!
+    @app.update!(app_params)
     render json: @app, serializer: Api::AppSerializer, include: 'schemes.channels'
   end
 
@@ -69,17 +63,24 @@ class Api::AppsController < Api::BaseController
   def app_scopes
     base = case params[:scope]
     when 'archived'
-      policy_scope(App).archived
+      App.archived
     when 'active'
-      policy_scope(App).active
+      App.active
     else
-      policy_scope(App)
+      App.all
     end
     scoped_apps(base)
   end
 
   def scoped_apps(base)
-    scope = org_scope(base.merge(policy_scope(App)))
+    scope = if policy(App).manage? || organization_role_present?
+              base
+            elsif current_user.respond_to?(:apps)
+              base.merge(current_user.apps)
+            else
+              App.none
+            end
+    scope = org_scope(scope)
     if Current.api_token&.app_scoped?
       scope = scope.where(id: Array(Current.api_token.permitted_app_ids))
     end
@@ -94,11 +95,11 @@ class Api::AppsController < Api::BaseController
   end
 
   def set_app
-    @app = App.find(params[:id])
-    authorize @app, action_name == 'available_storage' ? :update? : "#{action_name}?"
+    @app = org_scope(App).find(params[:id])
+    authorize @app
   end
 
   def app_params
-    @app_params ||= params.permit(:name, :group_id, :storage_profile_id, :inherit_group_permissions)
+    @app_params ||= params.permit(:name)
   end
 end

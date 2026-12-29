@@ -14,21 +14,15 @@ html lang="#{I18n.locale}" data-theme=active_theme
     == vite_stylesheet_tag 'critical', 'data-turbolinks-track': 'reload' if Rails.env.development?
     == vite_stylesheet_tag 'application', 'data-turbolinks-track': 'reload'
     == vite_javascript_tag 'application', defer: true, type: :module, 'data-turbolinks-track': 'reload'
-    css:
-      .app-icon { background-color: white; }
-      .skip-link { position: fixed; left: 1rem; top: 1rem; z-index: 9999; }
-      .skip-link:not(:focus) { transform: translateY(-200%); }
     == yield :header_tags
     == action_cable_meta_tag
     == csrf_meta_tags
 
   body[
     data-controller="theme"
-    data-theme-key-value="zealot:appearance:#{current_user&.id || 'guest'}"
     data-theme-appearance-value=active_appearance
     data-theme-themes-value=site_themes
   ]
-    a.skip-link.d-btn.d-btn-primary href="#main-content" data-turbo="false" = t('ui.skip_content')
     == render 'layouts/announcement_bar'
     .d-drawer.bg-base-100[
       class="md:d-drawer-open"

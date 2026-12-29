@@ -1,0 +1,668 @@
+diff --git a/app/controllers/api/channels_controller.rb b/app/controllers/api/channels_controller.rb
+index ff7b575e5..44113f9c6 100644
+--- a/app/controllers/api/channels_controller.rb
++++ b/app/controllers/api/channels_controller.rb
+@@ -60,7 +60,7 @@ class Api::ChannelsController < Api::BaseController
+ 
+   def channel_params
+     @channel_params ||= params.permit(
+-      :name, :slug, :device_type, :bundle_id, :password, :git_url, :download_filename_type
+-    )
++      :name, :slug, :install_alias, :device_type, :bundle_id, :share_mode, :share_password, :git_url, :download_filename_type
++    ).tap { |values| values.delete(:share_password) if values[:share_password].blank? }
+   end
+ end
+diff --git a/app/controllers/api/schemes_controller.rb b/app/controllers/api/schemes_controller.rb
+index fff3111d5..df5e0654f 100644
+--- a/app/controllers/api/schemes_controller.rb
++++ b/app/controllers/api/schemes_controller.rb
+@@ -63,6 +63,8 @@ class Api::SchemesController < Api::BaseController
+   end
+ 
+   def scheme_params
+-    @scheme_params ||= params.permit(:name, :new_build_callout, :retained_builds)
++    @scheme_params ||= params.permit(:name, :new_build_callout, :retained_builds, :install_alias,
++                                    :android_channel_id, :ios_channel_id, :install_access, :install_password)
++                            .tap { |values| values.delete(:install_password) if values[:install_password].blank? }
+   end
+ end
+diff --git a/app/controllers/channels_controller.rb b/app/controllers/channels_controller.rb
+index fbb9c5490..cbc443986 100644
+--- a/app/controllers/channels_controller.rb
++++ b/app/controllers/channels_controller.rb
+@@ -48,7 +48,7 @@ class ChannelsController < ApplicationController
+   def update
+     raise_if_app_archived!(@scheme.app)
+ 
+-    @channel.update(channel_params)
++    return render :edit, status: :unprocessable_entity unless @channel.update(channel_params)
+ 
+     # Re-fetch to get any changes made by callbacks
+     @title = @channel.app_name
+@@ -104,10 +104,12 @@ class ChannelsController < ApplicationController
+   end
+ 
+   def channel_params
+-    params.require(:channel).permit(
++    values = params.require(:channel).permit(
+       :name, :device_type, :bundle_id,
+-      :slug, :password, :git_url, :download_filename_type
++      :slug, :install_alias, :share_mode, :share_password, :git_url, :download_filename_type
+     )
++    values.delete(:share_password) if values[:share_password].blank?
++    values
+   end
+ 
+   def render_not_found_entity_response(e)
+diff --git a/app/controllers/download/releases_controller.rb b/app/controllers/download/releases_controller.rb
+index 3e81b11f8..053626339 100644
+--- a/app/controllers/download/releases_controller.rb
++++ b/app/controllers/download/releases_controller.rb
+@@ -3,30 +3,24 @@
+ class Download::ReleasesController < ApplicationController
+   skip_before_action :authenticate_tenant_user!
+   before_action :set_release
++  before_action :check_download_access
+ 
+   rescue_from ActiveRecord::RecordNotFound, with: :render_not_found_entity_response
+ 
+   def show
+-    # password protected check
+-    unless helpers.logged_in_or_without_auth?(@release) 
+-      return redirect_to channel_release_path(@release.channel, @release, back_url: @release.download_url)
+-    end
+-
+-    return render_not_found_entity_response unless File.exist?(@release.file.path.to_s)
++    return render_not_found_entity_response unless @release.file.stored_file_exists?
+ 
+     redirect_to filename_download_release_url(@release, @release.download_filename)
+   end
+ 
+   def download
+-    # password protected check — this is the URL #show redirects to once the
+-    # channel password is verified, but it is also directly routable, so it
+-    # has to repeat the check rather than rely on #show having done it.
+-    unless helpers.logged_in_or_without_auth?(@release)
+-      return redirect_to channel_release_path(@release.channel, @release, back_url: @release.download_url)
+-    end
++    return render_not_found_entity_response unless @release.file.stored_file_exists?
++    @release.channel.perform_web_hook('download_events', current_user&.id, release: @release)
+ 
+-    # 触发 web_hook
+-    WebHookService.call(:download, channel: @release.channel, release: @release, user: current_user)
++    if @release.file.remote_storage?
++      response.headers['Cache-Control'] = 'private, no-store'
++      return redirect_to PackageDownload.url(@release, self), allow_other_host: true
++    end
+ 
+     headers['Content-Length'] = @release.file.size
+     response.headers['X-Accel-Buffering'] = 'no'
+@@ -37,6 +31,14 @@ class Download::ReleasesController < ApplicationController
+ 
+   private
+ 
++  # Check both routes so a guessed /download/.../filename cannot bypass a
++  # channel password when issuing a bearer S3 download URL.
++  def check_download_access
++    return if helpers.logged_in_or_without_auth?(@release)
++
++    redirect_to channel_release_path(@release.channel, @release, back_url: @release.download_url)
++  end
++
+   def render_not_found_entity_response
+     render json: {
+       error: t('.not_found')
+@@ -49,4 +51,3 @@ class Download::ReleasesController < ApplicationController
+   end
+ end
+ 
+-
+diff --git a/app/controllers/releases/install_controller.rb b/app/controllers/releases/install_controller.rb
+index 93e080251..d8752776f 100644
+--- a/app/controllers/releases/install_controller.rb
++++ b/app/controllers/releases/install_controller.rb
+@@ -7,6 +7,20 @@ class Releases::InstallController < ApplicationController
+ 
+   def show
+     @release = Release.version_by_channel(params[:channel_id], params[:release_id])
++    if @release.file.remote_storage?
++      # iOS fetches the manifest outside the browser cookie session. A short
++      # lived, release-specific ticket authorizes this handoff to the installer.
++      ticket_release = Release.find_signed(params[:ticket], purpose: @release.s3_install_purpose) if params[:ticket].present?
++      unless helpers.logged_in_or_without_auth?(@release) || ticket_release&.id == @release.id
++        return head :forbidden
++      end
++      return render_not_found_entity_response unless @release.file.stored_file_exists?
++
++      response.headers['Cache-Control'] = 'private, no-store'
++      @package_url = PackageDownload.url(@release, self)
++    else
++      @package_url = @release.download_url
++    end
+     render content_type: 'text/xml', layout: false
+   end
+ 
+diff --git a/app/controllers/releases/qrcode_controller.rb b/app/controllers/releases/qrcode_controller.rb
+index 7f0b07d09..b6e77abd2 100644
+--- a/app/controllers/releases/qrcode_controller.rb
++++ b/app/controllers/releases/qrcode_controller.rb
+@@ -9,6 +9,8 @@ class Releases::QrcodeController < ApplicationController
+   # Show the QR code for the release
+   # GET /apps/:slug/(:version)/qrcode(/:size)(/:theme).(:format)
+   def show
++    raise Pundit::NotAuthorizedError unless helpers.logged_in_or_without_auth?(@release)
++
+     content = friendly_channel_release_url(@release.channel, @release)
+     render_qrcode(content)
+   end
+@@ -17,5 +19,6 @@ class Releases::QrcodeController < ApplicationController
+ 
+   def set_release
+     @release = Release.find params[:release_id]
++    authorize @release, :show?
+   end
+ end
+diff --git a/app/controllers/releases_controller.rb b/app/controllers/releases_controller.rb
+index cf82612e0..c131817d5 100644
+--- a/app/controllers/releases_controller.rb
++++ b/app/controllers/releases_controller.rb
+@@ -3,6 +3,10 @@
+ class ReleasesController < ApplicationController
+   include AppArchived
+ 
++  rate_limit to: 10, within: 5.minutes, only: :auth,
++    by: -> { "#{request.remote_ip}:#{params[:channel_id]}" },
++    with: -> { head :too_many_requests }
++
+   skip_before_action :authenticate_tenant_user!, only: %i[index show auth]
+   before_action :authenticate_login!, except: %i[index show auth]
+   before_action :set_channel
+@@ -11,6 +15,10 @@ class ReleasesController < ApplicationController
+ 
+   def index
+     if @channel.releases.empty?
++      if @channel.share_enabled?
++        @title = @channel.share_public? ? @channel.app_name : t('channels.show.no_public_release')
++        return render :empty
++      end
+       return redirect_to friendly_channel_overview_path(@channel),
+         notice: t('releases.messages.errors.not_found_release_and_redirect_to_channel')
+     end
+@@ -75,6 +83,7 @@ class ReleasesController < ApplicationController
+ 
+   def auth
+     raise_if_app_archived!(@channel.app)
++    raise ActiveRecord::RecordNotFound unless @channel.share_password?
+ 
+     unless @release.password_match?(cookies, params[:password])
+       @error_message = t('releases.messages.errors.invalid_password')
+@@ -92,7 +101,9 @@ class ReleasesController < ApplicationController
+   end
+ 
+   def authenticate_app!
+-    return if app_limited? || @channel.password.present? || user_signed_in? || guest_access_active?
++    return if app_limited? || @channel.share_enabled? || user_signed_in? || Setting.guest_mode
++
++    authenticate_user!
+   end
+ 
+   def app_limited?
+diff --git a/app/controllers/schemes_controller.rb b/app/controllers/schemes_controller.rb
+index d2d9d91f0..30afffa9a 100644
+--- a/app/controllers/schemes_controller.rb
++++ b/app/controllers/schemes_controller.rb
+@@ -50,7 +50,10 @@ class SchemesController < ApplicationController
+ 
+   def update
+     authorize @scheme
+-    @scheme.update(scheme_params)
++    unless @scheme.update(scheme_params)
++      @page_title = t('schemes.edit.title.with_name', app: @app.name)
++      return render :edit, status: :unprocessable_entity
++    end
+ 
+     flash.now[:notice] = t('activerecord.success.update', key: "#{@scheme.name} #{t('schemes.title')}")
+     respond_to do |format|
+@@ -91,7 +94,10 @@ class SchemesController < ApplicationController
+ 
+   def scheme_params
+     @scheme_params ||= params.require(:scheme)
+-                             .permit(:name, :new_build_callout, :retained_builds, channel_attributes: { name: [] })
++                             .permit(:name, :new_build_callout, :retained_builds, :install_alias,
++                                     :android_channel_id, :ios_channel_id, :install_access, :install_password,
++                                     channel_attributes: { name: [] })
++                             .tap { |values| values.delete(:install_password) if values[:install_password].blank? }
+   end
+ 
+   def process_scheme_params
+diff --git a/app/controllers/udid_controller.rb b/app/controllers/udid_controller.rb
+index 50fff2be2..4c548d920 100644
+--- a/app/controllers/udid_controller.rb
++++ b/app/controllers/udid_controller.rb
+@@ -1,6 +1,9 @@
+ # frozen_string_literal: true
+ 
+ class UdidController < ApplicationController
++  # Apple posts device enrollment outside the browser session.
++  skip_before_action :verify_authenticity_token, only: :create
++
+   include DeviceAttributes
+   include Qrcode
+ 
+diff --git a/app/models/channel.rb b/app/models/channel.rb
+index 7b292e01a..a4b29f498 100755
+--- a/app/models/channel.rb
++++ b/app/models/channel.rb
+@@ -10,6 +10,7 @@ class Channel < ApplicationRecord
+ 
+   include FriendlyId
+   include VersionCompare
++  include PublicLinkable
+ 
+   friendly_id :slug
+ 
+@@ -29,18 +30,26 @@ class Channel < ApplicationRecord
+     original_filename: 'original_filename'
+   }
+ 
++  enum :share_mode, {
++    private: 'private', public: 'public', password: 'password'
++  }, prefix: :share
++
++  has_secure_password :share_password, validations: false
++
+   delegate :count, to: :enabled_web_hooks, prefix: true
+   delegate :count, to: :available_web_hooks, prefix: true
+   delegate :app, to: :scheme
+ 
+-  before_create :generate_default_values
+-  before_save :generate_default_values, if: -> { slug.blank? }
++  before_validation :generate_default_values, if: -> { new_record? || slug.blank? }
+   after_destroy :delete_app_recently_releases_cache
+ 
+   validates :name, presence: true
+   validates :slug, uniqueness: true
+   validates :device_type, presence: true, inclusion: { in: self.device_types.keys }
+   validates :download_filename_type, presence: true, inclusion: { in: self.download_filename_types.keys }
++  validates :share_mode, presence: true, inclusion: { in: share_modes.keys }
++  validates :share_password, length: { minimum: 4, maximum: 128 }, allow_nil: true
++  validate :share_password_required
+   validate :bundle_id_format_valid
+ 
+   before_validation :set_default_download_filename_type, on: :create
+@@ -120,8 +129,14 @@ class Channel < ApplicationRecord
+     value.match?(bundle_id)
+   end
+ 
+-  def perform_web_hook(event_name, user_id)
+-    WebHookService.call(event_name, channel: self, user: User.find_by(id: user_id))
++  def perform_web_hook(event_name, user_id, release:)
++    return unless WebHookDelivery::EVENTS.include?(event_name) && release.channel_id == id
++    user = User.find_by(id: user_id)
++    event_key = event_name == 'upload_events' ? "upload:#{release.id}" : "#{event_name}:#{release.id}:#{SecureRandom.uuid}"
++    web_hooks.where(event_name => 1).find_each do |web_hook|
++      WebHookDelivery.enqueue(event: event_name, web_hook: web_hook, release: release, user: user,
++        key: "#{event_key}:#{web_hook.id}")
++    end
+   end
+ 
+   def enabled_web_hooks
+@@ -137,8 +152,16 @@ class Channel < ApplicationRecord
+     end
+   end
+ 
+-  def encode_password
+-    Digest::MD5.hexdigest(password)
++  def share_enabled?
++    share_public? || share_password?
++  end
++
++  def default_install_path
++    slug
++  end
++
++  def serializable_hash(options = nil)
++    super((options || {}).merge(except: Array(options&.dig(:except)) + %w[password share_password_digest]))
+   end
+ 
+   def devices
+@@ -147,6 +170,16 @@ class Channel < ApplicationRecord
+ 
+   private
+ 
++  def public_path_attributes
++    %i[slug install_alias]
++  end
++
++  def share_password_required
++    return unless share_password? && share_password_digest.blank?
++
++    errors.add(:share_password, 'is required when password access is selected')
++  end
++
+   def bundle_id_format_valid
+     return if bundle_id.blank? || bundle_id == '*'
+ 
+@@ -158,7 +191,7 @@ class Channel < ApplicationRecord
+ 
+   def generate_default_values
+     self.key = Digest::MD5.hexdigest(File.join(SecureRandom.uuid, name))
+-    self.slug = Digest::SHA1.base64digest(key).gsub(%r{[+\/=]}, '')[0..4] if slug.blank?
++    self.slug = PublicLink.generate_code if slug.blank?
+   end
+ 
+   def recently_release_cache_key
+diff --git a/app/models/concerns/release_auth.rb b/app/models/concerns/release_auth.rb
+index 3776633e0..d3a3714af 100644
+--- a/app/models/concerns/release_auth.rb
++++ b/app/models/concerns/release_auth.rb
+@@ -6,11 +6,17 @@ module ReleaseAuth
+   COOKIE_KEY_PREFIX = 'zealot_app_channel_auth_'
+ 
+   def cookie_password_matched?(cookies)
+-    channel.password.blank? || cookies[cache_key] == channel.encode_password
++    return true if channel.share_public?
++    return false unless channel.share_password?
++
++    ActiveSupport::SecurityUtils.secure_compare(
++      cookies.encrypted[cache_key].to_s,
++      share_auth_fingerprint
++    )
+   end
+ 
+   def password_match?(cookies, password)
+-    if channel.password == password
++    if channel.share_password? && channel.authenticate_share_password(password.to_s)
+       store_cookie_auth(cookies)
+       return true
+     end
+@@ -21,7 +27,17 @@ module ReleaseAuth
+   private
+ 
+   def store_cookie_auth(cookies)
+-    cookies[cache_key] = channel.encode_password
++    cookies.encrypted[cache_key] = {
++      value: share_auth_fingerprint,
++      expires: 30.days.from_now,
++      httponly: true,
++      secure: Rails.env.production?,
++      same_site: :lax
++    }
++  end
++
++  def share_auth_fingerprint
++    Digest::SHA256.hexdigest("#{channel.share_mode}:#{channel.share_password_digest}")
+   end
+ 
+   def cache_key
+diff --git a/app/models/concerns/release_url.rb b/app/models/concerns/release_url.rb
+index 323426faa..dd2dbac2f 100644
+--- a/app/models/concerns/release_url.rb
++++ b/app/models/concerns/release_url.rb
+@@ -5,6 +5,7 @@ module ReleaseUrl
+ 
+   included do
+     include Rails.application.routes.url_helpers
++    attr_accessor :public_install_link, :public_install_user
+   end
+ 
+   def default_url_options
+@@ -14,14 +15,29 @@ module ReleaseUrl
+   end
+ 
+   def download_url
++    return public_install_download_url(public_install_link.path, id) if public_install_link
+     download_release_url(self, org_slug: organization_slug_for_url)
+   end
+ 
+   def install_url
+     return download_url unless platform == 'iOS'
+ 
+-    ios_url = channel_release_install_url(channel, self, org_slug: organization_slug_for_url)
+-    "itms-services://?action=download-manifest&url=#{ios_url}"
++    if public_install_link
++      ticket = Access::UnifiedInstall.ticket(public_install_link.target, self, public_install_user)
++      url = public_install_manifest_url(public_install_link.path, id, ticket: ticket)
++      return "itms-services://?action=download-manifest&url=#{ERB::Util.url_encode(url)}"
++    end
++
++    options = { org_slug: organization_slug_for_url }
++    if file.remote_storage?
++      options[:ticket] = signed_id(expires_in: file.file.stored_object&.storage_profile&.url_expires_in || Zealot::Storage::S3.expires_in, purpose: s3_install_purpose)
++    end
++    ios_url = channel_release_install_url(channel.slug, id, **options)
++    "itms-services://?action=download-manifest&url=#{ERB::Util.url_encode(ios_url)}"
++  end
++
++  def s3_install_purpose
++    "s3-install:#{Digest::SHA256.hexdigest(channel.share_mode.to_s + channel.share_password_digest.to_s)}:#{Access::AppAccess.version(app)}"
+   end
+ 
+   def release_url
+diff --git a/app/models/release.rb b/app/models/release.rb
+index cacc4583f..72e20cf4c 100644
+--- a/app/models/release.rb
++++ b/app/models/release.rb
+@@ -5,11 +5,15 @@ class Release < ApplicationRecord
+ 
+   include ReleaseUrl
+   include ReleaseAuth
++  include ReleaseParser
+   include RecentlyReleasesCacheable
+   include ImmutableOwnership
+ 
+   immutable_ownership_keys :channel_id
+ 
++  belongs_to :package_object, class_name: "StoredObject", optional: true
++  belongs_to :icon_object, class_name: "StoredObject", optional: true
++
+   mount_uploader :file, AppFileUploader
+   mount_uploader :icon, AppIconUploader
+ 
+@@ -103,13 +107,13 @@ class Release < ApplicationRecord
+   def file?
+     return false if file.blank?
+ 
+-    File.exist?(file.path)
++    file.stored_file_exists?
+   end
+ 
+   def file_extname
+-    return '.zip' if file.blank? || !File.file?(file&.path)
++    return '.zip' if file.blank?
+ 
+-    File.extname(file.path)
++    File.extname(file.identifier.to_s)
+   end
+ 
+   def download_filename
+diff --git a/app/models/scheme.rb b/app/models/scheme.rb
+index b9c64e13e..5ed03cedb 100644
+--- a/app/models/scheme.rb
++++ b/app/models/scheme.rb
+@@ -7,6 +7,7 @@ class Scheme < ApplicationRecord
+   immutable_ownership_keys :app_id
+ 
+   default_scope { order(id: :asc) }
++  include SchemeInstallation
+ 
+   belongs_to :app
+   has_many :channels, dependent: :destroy
+diff --git a/app/serializers/channel_serializer.rb b/app/serializers/channel_serializer.rb
+index ac9016ad3..1e02fdcfa 100644
+--- a/app/serializers/channel_serializer.rb
++++ b/app/serializers/channel_serializer.rb
+@@ -1,10 +1,14 @@
+ # frozen_string_literal: true
+ 
+ class ChannelSerializer < ApplicationSerializer
+-  attributes :id, :slug, :name, :device_type, :bundle_id, :git_url, :has_password, 
+-             :key, :download_filename_type
++  attributes :id, :slug, :name, :device_type, :bundle_id, :git_url, :has_password,
++             :share_mode, :key, :download_filename_type, :install_alias, :install_path
++
++  def install_path
++    Rails.application.routes.url_helpers.public_install_path(object.preferred_install_path)
++  end
+ 
+   def has_password
+-    object.password.present?
++    object.share_password_digest.present?
+   end
+ end
+diff --git a/app/serializers/scheme_serializer.rb b/app/serializers/scheme_serializer.rb
+index 83af77f48..3661b0196 100644
+--- a/app/serializers/scheme_serializer.rb
++++ b/app/serializers/scheme_serializer.rb
+@@ -1,7 +1,12 @@
+ # frozen_string_literal: true
+ 
+ class SchemeSerializer < ApplicationSerializer
+-  attributes :id, :name, :new_build_callout, :retained_builds
++  attributes :id, :name, :new_build_callout, :retained_builds, :install_code, :install_alias,
++             :android_channel_id, :ios_channel_id, :install_path, :install_access
++
++  def install_path
++    Rails.application.routes.url_helpers.public_install_path(object.preferred_install_path)
++  end
+ 
+   has_one :app
+   has_many :channels
+diff --git a/app/views/apps/_scheme.html.slim b/app/views/apps/_scheme.html.slim
+index cd7a4bbda..e6eaaaf68 100644
+--- a/app/views/apps/_scheme.html.slim
++++ b/app/views/apps/_scheme.html.slim
+@@ -9,6 +9,9 @@
+         span class="d-badge d-badge-sm d-badge-warning me-2 d-tooltip d-tooltip-left" data-tip=t('apps.show.disabled_new_build_callout')
+           i class="fa fa-bell-slash"
+   .card-body class="p-0"
++    - if policy(app).edit?
++      .p-4
++        == render 'apps/install_link', scheme: scheme, app: app
+     ui id="#{dom_id(scheme)}_channels" class="d-list"
+       - if scheme.channels.count.positive?
+         - scheme.channels.each do |channel|
+diff --git a/app/views/channels/_channel.html.slim b/app/views/channels/_channel.html.slim
+index 2943676d9..f4b04bee1 100644
+--- a/app/views/channels/_channel.html.slim
++++ b/app/views/channels/_channel.html.slim
+@@ -1,4 +1,14 @@
+-= turbo_frame_tag channel, class: 'grid gap-4 grid-cols-1 md:grid-cols-12' do
++= turbo_frame_tag channel, data: { turbo_action: :advance }, class: 'grid gap-4 grid-cols-1 md:grid-cols-12' do
++  .card.col-span-full
++    .card-body.flex.flex-wrap.items-center.justify-between.gap-3
++      .flex.items-center.gap-3.min-w-0
++        = app_icon(app.recently_release, alt: '')
++        .min-w-0
++          h2.font-bold.break-all = app.name
++          p.break-all = [scheme.name, channel_platform(channel)].join(' / ')
++      - if policy(channel).upload? && !app.archived
++        div
++          == render 'releases/upload_button', app: app, channel: channel
+   div class="md:col-span-8 space-y-6"
+     == render 'mobile_menu', app: app, scheme: scheme, channel: channel
+     == render 'activity', app: app, scheme: scheme, channel: channel, releases: releases
+@@ -8,7 +18,6 @@
+       == render 'web_hooks', channel: channel
+ 
+   div class="md:col-span-4 space-y-6"
+-    == render 'releases/upload_button', app: app, channel: channel
+     == render 'schemes', app: app, scheme: scheme, channel: channel
+     == render 'channels', app: app, scheme: scheme, channel: channel
+     == render 'versions', channel: channel
+diff --git a/app/views/channels/_form.html.slim b/app/views/channels/_form.html.slim
+index a8640d203..a73940edf 100644
+--- a/app/views/channels/_form.html.slim
++++ b/app/views/channels/_form.html.slim
+@@ -13,7 +13,17 @@ ruby:
+     div 
+       = f.input :git_url
+       = f.input :slug
+-      = f.input :password, as: :string
++      = f.input :install_alias, label: t('install_links.alias'), hint: t('install_links.alias_hint'), input_html: { maxlength: 64, autocomplete: 'off' }
++      = f.input :share_mode, label: t('channels.show.share_mode'), collection: Channel.share_modes.keys.map { |mode| [t("channels.show.share_modes.#{mode}"), mode] }, include_blank: false
++      = f.input :share_password, label: t('channels.show.share_password'), as: :password, required: false, hint: t('channels.show.share_password_hint'), input_html: { autocomplete: 'new-password' }
++      - if channel.persisted?
++        .mb-3
++          label.form-label = t('channels.show.public_link')
++          input.d-input.w-full type="text" readonly=true value=public_install_url(channel.preferred_install_path)
++          - if channel.install_alias.present?
++            .mb-3
++              label.form-label for="channel-short-link" = t('install_links.short_link')
++              input#channel-short-link.d-input.w-full type="text" readonly=true value=friendly_channel_releases_url(channel)
+       - if params[:action] != 'new'
+         = f.input :key, input_html: { disabled: true }
+   = f.button :submit
+diff --git a/app/views/channels/_metadata.html.slim b/app/views/channels/_metadata.html.slim
+index d6a050b92..d125a1297 100644
+--- a/app/views/channels/_metadata.html.slim
++++ b/app/views/channels/_metadata.html.slim
+@@ -13,8 +13,16 @@
+         td class="break-all" = channel.slug
+       - if policy(app).edit?
+         tr
+-          td class="font-bold opacity-60" = t('channels.show.password')
+-          td = channel.password.blank? ? t('channels.show.none') : channel.password
++          td class="font-bold opacity-60" = t('channels.show.share_mode')
++          td = t("channels.show.share_modes.#{channel.share_mode}")
++        - if channel.share_enabled?
++          tr
++            td = t('channels.show.public_link')
++            td.break-all = link_to public_install_url(channel.preferred_install_path), public_install_path(channel.preferred_install_path), class: 'd-link', target: '_blank', rel: 'noopener', data: { turbo: false }
++          - if channel.install_alias.present?
++            tr
++              td = t('install_links.short_link')
++              td.break-all = link_to friendly_channel_releases_url(channel), friendly_channel_releases_path(channel), class: 'd-link', target: '_blank', rel: 'noopener', data: { turbo: false }
+       tr
+         td class="font-bold opacity-60" = t('channels.show.match_rule', value: channel.bundle_id == '*' ? t('channels.show.wildmatch') : '')
+         td class="break-all" = channel.bundle_id
+diff --git a/app/views/releases/install/show.html.erb b/app/views/releases/install/show.html.erb
+index 126aa6d08..6295d5230 100644
+--- a/app/views/releases/install/show.html.erb
++++ b/app/views/releases/install/show.html.erb
+@@ -11,9 +11,9 @@
+           <key>kind</key>
+           <string>software-package</string>
+           <key>url</key>
+-          <string><%= @release.download_url %></string>
++          <string><%= @package_url %></string>
+         </dict>
+-        <% if @release.icon && @release.icon.file && @release.icon.file.exists? %>
++        <% if @release.icon.stored_file_exists? %>
+         <dict>
+             <key>kind</key>
+             <string>display-image</string>
+diff --git a/app/views/releases/show.html.slim b/app/views/releases/show.html.slim
+index f9c1af1df..519027fda 100644
+--- a/app/views/releases/show.html.slim
++++ b/app/views/releases/show.html.slim
+@@ -1,5 +1,5 @@
+ - content_for :title do
+-  = @release.app_name
++  = logged_in_or_without_auth?(@release) ? @release.app_name : t('releases.show.enter_password')
+ 
+ - if logged_in_or_without_auth?(@release)
+   == render @release, app: @release.app, channel: @release.channel
+diff --git a/app/views/schemes/_form.html.slim b/app/views/schemes/_form.html.slim
+index 9adfc46f7..b9f01b846 100644
+--- a/app/views/schemes/_form.html.slim
++++ b/app/views/schemes/_form.html.slim
+@@ -8,6 +8,8 @@ ruby:
+   = f.input :retained_builds
+   = f.input :new_build_callout, as: :boolean
+ 
++  == render 'schemes/install_settings', scheme: scheme, f: f
++
+   - if new_or_create_route?
+     = f.simple_fields_for :channel_attributes do |n|
+       = n.input :name, as: :check_boxes, collection: preset_channels, checked: checked_channel
+diff --git a/app/views/schemes/update.turbo_stream.slim b/app/views/schemes/update.turbo_stream.slim
+index cbbbc72a9..74e344ed9 100644
+--- a/app/views/schemes/update.turbo_stream.slim
++++ b/app/views/schemes/update.turbo_stream.slim
+@@ -1,3 +1,5 @@
+ = turbo_stream.replace dom_id(@scheme, :app), partial: 'apps/scheme', locals: { app: @app, scheme: @scheme }
+ = turbo_stream.replace dom_id(@app, :sidebar_schemes), partial: 'shared/sidebar/schemes', locals: { app: @app }
++- if policy(@app).edit?
++  = turbo_stream.replace dom_id(@scheme, :install_link), partial: 'apps/install_link', locals: { app: @app, scheme: @scheme }
+ = turbo_stream.append :notifications, partial: 'layouts/notifications'

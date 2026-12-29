@@ -628,9 +628,6 @@ ja:
       release_version_hint: Android の場合は必須です
       build_version_hint: Android の場合は必須です
     index:
-      not_found:
-        body_html: デバッグファイルをアップロードしてください。
-        no_upload_target: アップロードできるアプリがありません。アプリとチャンネルを作成するか、管理者に権限を依頼してください。
       upload: デバッグファイルのアップロード
       upload_with_platform: "%{platform} デバッグファイルのアップロード"
       uploaded_at: "%{time}前にアップロード"

@@ -17,22 +17,19 @@ class DebugFileTeardownService
     @error_message = nil
   end
 
-  def call(strict: false)
+  def call
     return false unless @debug_file && @debug_file.file?
 
     @debug_file.update_column(:parse_error, nil)
 
-    parser = nil
-    @debug_file.file.with_local_file do |path|
-      parser = AppInfo.parse(path)
-      case parser.format
-      when AppInfo::Format::DSYM
-        parse_dsym(parser)
-      when AppInfo::Format::PROGUARD
-        parse_proguard(parser)
-      else
-        raise AppInfo::UnknownFormatError
-      end
+    parser = AppInfo.parse(@debug_file.file.path)
+    case parser.format
+    when AppInfo::Format::DSYM
+      parse_dsym(parser)
+    when AppInfo::Format::PROGUARD
+      parse_proguard(parser)
+    else
+      raise AppInfo::UnknownFormatError
     end
 
     true
@@ -41,7 +38,6 @@ class DebugFileTeardownService
   rescue AppInfo::UnknownFormatError
     fail_with(I18n.t('active_job.debug_file.failures.unknown_format'))
   rescue BundleIdNotMatched => e
-    raise "Debug bundle IDs do not match the application: #{e.message}" if strict
     fail_with(I18n.t('active_job.debug_file.failures.not_matched_bundle_id', bundle_id: e.message))
   rescue StandardError => e
     Rails.logger.error("[DebugFileTeardownService] debug file #{@debug_file.id} failed: #{e.class}: #{e.message}")

@@ -29,8 +29,8 @@ linux = fixture_channel("Browser direct #{tag}", profile, user, 'linux')
 debug = fixture_channel("Browser debug #{tag}", profile, user, 'ios')
 routes = Rails.application.routes.url_helpers
 File.write('/tmp/browser-fixture.json', JSON.generate({ app_id: android.app.id,
-  android_path: routes.new_channel_release_path(android), ios_path: routes.new_channel_release_path(ios),
-  linux_path: routes.new_channel_release_path(linux), debug_key: debug.key }))
+  android_path: routes.new_channel_release_path(channel_id: android), ios_path: routes.new_channel_release_path(channel_id: ios),
+  linux_path: routes.new_channel_release_path(channel_id: linux), debug_key: debug.key }))
 
 ci_profile = fixture_profile('Fastlane action integration', 'fastlane-action-integration')
 ci = fixture_channel('Fastlane action integration', ci_profile, user, 'android')

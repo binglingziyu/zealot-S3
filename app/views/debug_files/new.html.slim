@@ -9,10 +9,5 @@
     base_fa: 'fa-regular', data: { tip: t('links.back_to_list') }
 
 .space-y-4
-  - if Zealot::Storage::S3.enabled?
-    .card
-      .card-body
-        == render 'upload_sessions/form', kind: 'debug', channels: Channel.where(id: @app.channel_ids)
-  - else
-    == render 'form'
+  == render 'form'
   == render 'help'

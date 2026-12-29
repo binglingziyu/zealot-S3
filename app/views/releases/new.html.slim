@@ -13,7 +13,4 @@
     h3.card-title
       = @title
   .card-body
-    - if Zealot::Storage::S3.enabled?
-      == render 'upload_sessions/form', kind: 'package', channels: [@channel]
-    - else
-      == render 'form'
+    == render 'form'

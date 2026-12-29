@@ -9,6 +9,8 @@
 
 /* Load used tailwind + daisyui styles */
 @source "../../views/**/*";
+@source "../../../extensions/zealot_s3/app/views/**/*";
+@source "../../../extensions/zealot_s3/frontend/**/*.js";
 @source "../../helpers/**/*.rb";
 @source "../../components/**/*";
 @source "../../javascript/**/*.js";

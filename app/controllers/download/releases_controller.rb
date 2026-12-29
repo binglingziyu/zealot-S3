@@ -3,24 +3,30 @@
 class Download::ReleasesController < ApplicationController
   skip_before_action :authenticate_tenant_user!
   before_action :set_release
-  before_action :check_download_access
 
   rescue_from ActiveRecord::RecordNotFound, with: :render_not_found_entity_response
 
   def show
-    return render_not_found_entity_response unless @release.file.stored_file_exists?
+    # password protected check
+    unless helpers.logged_in_or_without_auth?(@release) 
+      return redirect_to channel_release_path(@release.channel, @release, back_url: @release.download_url)
+    end
+
+    return render_not_found_entity_response unless File.exist?(@release.file.path.to_s)
 
     redirect_to filename_download_release_url(@release, @release.download_filename)
   end
 
   def download
-    return render_not_found_entity_response unless @release.file.stored_file_exists?
-    @release.channel.perform_web_hook('download_events', current_user&.id, release: @release)
-
-    if @release.file.remote_storage?
-      response.headers['Cache-Control'] = 'private, no-store'
-      return redirect_to PackageDownload.url(@release, self), allow_other_host: true
+    # password protected check — this is the URL #show redirects to once the
+    # channel password is verified, but it is also directly routable, so it
+    # has to repeat the check rather than rely on #show having done it.
+    unless helpers.logged_in_or_without_auth?(@release)
+      return redirect_to channel_release_path(@release.channel, @release, back_url: @release.download_url)
     end
+
+    # 触发 web_hook
+    WebHookService.call(:download, channel: @release.channel, release: @release, user: current_user)
 
     headers['Content-Length'] = @release.file.size
     response.headers['X-Accel-Buffering'] = 'no'
@@ -30,14 +36,6 @@ class Download::ReleasesController < ApplicationController
   end
 
   private
-
-  # Check both routes so a guessed /download/.../filename cannot bypass a
-  # channel password when issuing a bearer S3 download URL.
-  def check_download_access
-    return if helpers.logged_in_or_without_auth?(@release)
-
-    redirect_to channel_release_path(@release.channel, @release, back_url: @release.download_url)
-  end
 
   def render_not_found_entity_response
     render json: {
@@ -50,4 +48,5 @@ class Download::ReleasesController < ApplicationController
     @release = Release.find(params[:id])
   end
 end
+
 

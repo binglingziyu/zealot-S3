@@ -2,27 +2,8 @@
 
 class DebugFilesController < ApplicationController
   before_action :authenticate_user!, except: %i[index show legacy_show]
-  before_action :set_app, except: %i[legacy_show overview choose_app]
+  before_action :set_app, except: :legacy_show
   before_action :set_debug_file, only: %i[show destroy reprocess]
-
-  def overview
-    authorize DebugFile, :index?
-    @title = t('debug_files.title')
-    @counts = policy_scope(DebugFile).reorder(nil).group(:app_id, :device_type).count
-    @apps = org_scope(policy_scope(App)).where(id: @counts.keys.map(&:first)).order(:name)
-    @can_upload = upload_targets.exists?
-  end
-
-  def choose_app
-    authorize DebugFile.new, :new?
-    @title = t('debug_files.index.upload')
-    @apps = upload_targets.order(:name)
-    if params[:app_id].present?
-      return redirect_to new_app_debug_file_path(@apps.find(params[:app_id]), device_type: params[:device])
-    end
-
-    @channels = Channel.where(scheme_id: Scheme.where(app_id: @apps.select(:id))).includes(scheme: :app)
-  end
 
   def index
     authorize DebugFile.new(app: @app), :index?
@@ -80,12 +61,8 @@ class DebugFilesController < ApplicationController
 
   private
 
-  def upload_targets
-    org_scope(Access::AppAccess.scope(current_user, action: :upload)).active
-  end
-
   def set_app
-    @app = policy_scope(App).find(params[:app_id])
+    @app = org_scope(App).find(params[:app_id])
   end
 
   def set_debug_file

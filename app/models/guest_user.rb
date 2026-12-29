@@ -41,10 +41,6 @@ class GuestUser
     false
   end
 
-  def manage?(app: nil)
-    false
-  end
-
   def admin?
     false
   end

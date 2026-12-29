@@ -22,7 +22,7 @@ class ApplicationController < ActionController::Base
 
   before_action :set_sentry_context
   before_action :configure_permitted_parameters, if: :devise_controller?
-  before_action :authenticate_tenant_user!, except: :raise_not_found
+  before_action :authenticate_tenant_user!
 
   helper_method :current_user, :user_signed_in?, :guest_user, :guest_mode?
 

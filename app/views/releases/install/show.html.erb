@@ -11,9 +11,9 @@
           <key>kind</key>
           <string>software-package</string>
           <key>url</key>
-          <string><%= @package_url %></string>
+          <string><%= @release.download_url %></string>
         </dict>
-        <% if @release.icon.stored_file_exists? %>
+        <% if @release.icon && @release.icon.file && @release.icon.file.exists? %>
         <dict>
             <key>kind</key>
             <string>display-image</string>

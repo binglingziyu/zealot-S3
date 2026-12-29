@@ -1,0 +1,76 @@
+diff --git a/config/locales/zealot/en.yml b/config/locales/zealot/en.yml
+index d281132d3..6e1590492 100644
+--- a/config/locales/zealot/en.yml
++++ b/config/locales/zealot/en.yml
+@@ -498,6 +498,15 @@ en:
+     title: Channels
+     subtitle: "Scheme %{total_scheme} Channel %{total_channel}"
+     show:
++      share_mode: Public sharing
++      share_password: Share password
++      share_password_hint: Required for password access; leave blank to keep the current password
++      public_link: Public install link
++      no_public_release: No installable release yet
++      share_modes:
++        private: Private (members only)
++        public: Public (no password)
++        password: Password protected
+       scheme: :schemes.title
+       channel: :channels.title
+       activity: Activity
+@@ -640,6 +649,10 @@ en:
+       release_version_hint: Required when uploading Android
+       build_version_hint: Required when uploading Android
+     index:
++      not_found:
++        title: Not found any debug file!
++        body_html: Click the button <i class="fa-regular fa-plus-square"></i> upload a debug file on the top-right.
++        no_upload_target: You have no active applications with upload permission. Create an application and channel, or ask an administrator for upload access.
+       upload: Upload a debug file
+       upload_with_platform: Upload a %{platform} debug file
+       uploaded_at: Uploaded %{time} ago
+diff --git a/config/locales/zealot/ja.yml b/config/locales/zealot/ja.yml
+index dcc8c1537..75afbe9c8 100644
+--- a/config/locales/zealot/ja.yml
++++ b/config/locales/zealot/ja.yml
+@@ -628,6 +628,9 @@ ja:
+       release_version_hint: Android の場合は必須です
+       build_version_hint: Android の場合は必須です
+     index:
++      not_found:
++        body_html: デバッグファイルをアップロードしてください。
++        no_upload_target: アップロードできるアプリがありません。アプリとチャンネルを作成するか、管理者に権限を依頼してください。
+       upload: デバッグファイルのアップロード
+       upload_with_platform: "%{platform} デバッグファイルのアップロード"
+       uploaded_at: "%{time}前にアップロード"
+diff --git a/config/locales/zealot/zh-CN.yml b/config/locales/zealot/zh-CN.yml
+index 5dcda8edb..139e8f207 100644
+--- a/config/locales/zealot/zh-CN.yml
++++ b/config/locales/zealot/zh-CN.yml
+@@ -491,6 +491,15 @@ zh-CN:
+     title: 应用渠道
+     subtitle: "%{total_scheme} 类型 %{total_channel} 渠道"
+     show:
++      share_mode: 公开分享
++      share_password: 分享访问密码
++      share_password_hint: 密码模式必填；留空表示保留现有密码
++      public_link: 公开安装链接
++      no_public_release: 暂无可安装版本
++      share_modes:
++        private: 关闭分享（仅成员）
++        public: 公开访问（无需密码）
++        password: 密码访问
+       scheme: :'schemes.title'
+       channel: :'channels.title'
+       activity: 时间线
+@@ -631,6 +640,10 @@ zh-CN:
+       release_version_hint: Android 上传时必填
+       build_version_hint: Android 上传时必填
+     index:
++      not_found:
++        title: 没有发现任何调试文件！
++        body_html: 选择右上角的 <i class="fa-regular fa-plus-square"></i> 上传调试文件
++        no_upload_target: 当前没有你可上传的未归档应用。请先创建应用和渠道，或联系管理员授予应用上传权限。
+       upload: 上传调试文件
+       upload_with_platform: 上传调试文件 · %{platform}
+       uploaded_at: 上传于%{time}前

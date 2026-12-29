@@ -40,8 +40,7 @@ class Api::CollaboratorsController < Api::BaseController
   protected
 
   def set_app
-    @app = App.find(params[:app_id])
-    authorize @app, :update?
+    @app = org_scope(App).find(params[:app_id])
     raise_if_app_archived!(@app)
   end
 

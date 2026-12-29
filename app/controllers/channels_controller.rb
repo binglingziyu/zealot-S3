@@ -48,7 +48,7 @@ class ChannelsController < ApplicationController
   def update
     raise_if_app_archived!(@scheme.app)
 
-    return render :edit, status: :unprocessable_entity unless @channel.update(channel_params)
+    @channel.update(channel_params)
 
     # Re-fetch to get any changes made by callbacks
     @title = @channel.app_name
@@ -104,12 +104,10 @@ class ChannelsController < ApplicationController
   end
 
   def channel_params
-    values = params.require(:channel).permit(
+    params.require(:channel).permit(
       :name, :device_type, :bundle_id,
-      :slug, :install_alias, :share_mode, :share_password, :git_url, :download_filename_type
+      :slug, :password, :git_url, :download_filename_type
     )
-    values.delete(:share_password) if values[:share_password].blank?
-    values
   end
 
   def render_not_found_entity_response(e)

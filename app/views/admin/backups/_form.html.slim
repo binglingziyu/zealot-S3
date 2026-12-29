@@ -30,13 +30,11 @@
       .card-header
         h3.card-title = t('simple_form.labels.backup.schedule_settings')
       .card-body
-        - if @backup.remote_database?
-          p = t('remote_database_backup.description')
-          = f.input :storage_profile_id, collection: StorageProfile.order(:name), label: t('remote_database_backup.storage'), include_blank: t('remote_database_backup.default_storage')
-        - else
-          = f.input :enabled_apps, as: :check_boxes, collection: all_apps, checked: @backup.enabled_apps
-          = f.label :enabled_database
-          = f.input :enabled_database, label: t('simple_form.labels.backup.database_switch')
+        = f.input :enabled_apps, as: :check_boxes, collection: all_apps, checked: backup.enabled_apps
+
+        fieldset.d-fieldset
+          = f.label :enabled_database, class: 'd-fieldset-legend'
+        = f.input :enabled_database, label: t('simple_form.labels.backup.database_switch')
 
   .mt-4.flex.justify-between.items-center
     = f.button :submit

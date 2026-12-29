@@ -498,15 +498,6 @@ en:
     title: Channels
     subtitle: "Scheme %{total_scheme} Channel %{total_channel}"
     show:
-      share_mode: Public sharing
-      share_password: Share password
-      share_password_hint: Required for password access; leave blank to keep the current password
-      public_link: Public install link
-      no_public_release: No installable release yet
-      share_modes:
-        private: Private (members only)
-        public: Public (no password)
-        password: Password protected
       scheme: :schemes.title
       channel: :channels.title
       activity: Activity
@@ -649,10 +640,6 @@ en:
       release_version_hint: Required when uploading Android
       build_version_hint: Required when uploading Android
     index:
-      not_found:
-        title: Not found any debug file!
-        body_html: Click the button <i class="fa-regular fa-plus-square"></i> upload a debug file on the top-right.
-        no_upload_target: You have no active applications with upload permission. Create an application and channel, or ask an administrator for upload access.
       upload: Upload a debug file
       upload_with_platform: Upload a %{platform} debug file
       uploaded_at: Uploaded %{time} ago
