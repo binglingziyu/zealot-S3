@@ -3,6 +3,13 @@ require_relative 'multipart'
 require 'zip'
 
 class IpaValidationTest < MultipartTest
+  def test_old_unix_header_preserves_exact_length
+    [[1, 2].pack('VV'), [1, 2, 3, 4].pack('VVvv')].each do |data|
+      header = 'UX'.b + [data.bytesize].pack('v') + data
+      assert_equal header, Zip::ExtraField::OldUnix.new(header).to_local_bin
+    end
+  end
+
   def test_ipa_rejections_prevent_api_and_direct_publication
     @channel.update!(device_type: 'ios', bundle_id: '*')
     { '._Info.plist' => 'macOS', 'unsigned-file.txt' => '签名验证失败' }.each do |filename, message|
