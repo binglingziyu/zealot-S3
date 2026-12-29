@@ -259,6 +259,12 @@ class UnifiedInstallLinksTest < Minitest::Test
   def test_fork_navigation_and_channel_links
     @android.update!(install_alias: "single-#{@tag}")
     login_as(User.find_by!(email: ENV.fetch('ZEALOT_ADMIN_EMAIL')), scope: :user)
+    ['/', '/apps', '/admin/users', "/apps/#{@app.id}"].each do |path|
+      doc = Nokogiri::HTML(get(path).body)
+      assert doc.at_css('aside'), path
+      refute doc.at_css('#organization-selector'), path
+      refute doc.at_css('a[href*="/organizations/new"]'), path
+    end
     ['/apps', '/admin/users'].each do |path|
       doc = Nokogiri::HTML(get(path).body)
       assert doc.at_css('main#main-content')
