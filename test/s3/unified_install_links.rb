@@ -259,11 +259,12 @@ class UnifiedInstallLinksTest < Minitest::Test
   def test_fork_navigation_and_channel_links
     @android.update!(install_alias: "single-#{@tag}")
     login_as(User.find_by!(email: ENV.fetch('ZEALOT_ADMIN_EMAIL')), scope: :user)
-    ['/', '/apps', '/admin/users', "/apps/#{@app.id}"].each do |path|
+    ['/', '/apps', '/admin/users', '/admin/settings', '/groups', '/storage_profiles', "/apps/#{@app.id}"].each do |path|
       doc = Nokogiri::HTML(get(path).body)
       assert doc.at_css('aside'), path
       refute doc.at_css('#organization-selector'), path
-      refute doc.at_css('a[href*="/organizations/new"]'), path
+      refute doc.at_css('a[href*="/organizations/new"], a[href*="/pricing"], a[href*="pro-upsell"]'), path
+      refute_includes doc.text, I18n.t('organizations.upsell.title'), path
     end
     ['/apps', '/admin/users'].each do |path|
       doc = Nokogiri::HTML(get(path).body)
@@ -282,6 +283,22 @@ class UnifiedInstallLinksTest < Minitest::Test
     assert doc.at_css("a[href='/#{@android.slug}']")
     edit = get("/apps/#{@app.id}/schemes/#{@scheme.id}/channels/#{@android.id}/edit")
     assert_includes edit.body, 'channel-short-link'
+  end
+
+  def test_old_organization_links_lead_to_groups_without_creating_one
+    login_as(@user, scope: :user)
+    response = get('/organizations/new')
+    assert_equal 302, response.status
+    assert_equal '/groups', URI(response.location).path
+    groups = get('/groups')
+    assert_equal 200, groups.status
+    assert_includes groups.body, '成员授权'
+    csrf = Nokogiri::HTML(groups.body).at_css('meta[name="csrf-token"]')['content']
+    count = Group.count
+    @browser.post('/organizations', params: { authenticity_token: csrf, organization: { name: @tag } })
+    assert_equal 303, @browser.response.status
+    assert_equal '/groups', URI(@browser.response.location).path
+    assert_equal count, Group.count
   end
 
   def test_custom_management_links_and_group_grants
