@@ -16,6 +16,32 @@ class UploadSession < ApplicationRecord
   validates :expires_at, presence: true
   validate :consistent_ownership
 
+  # Keep the state machine used by existing clients. Only server-written keys
+  # are accepted here (Multipart.initiate allowlists user-supplied metadata).
+  def processing_stage
+    case state
+    when 'uploaded' then 'queued'
+    when 'verifying' then metadata['_stage'] || 'downloading'
+    when 'parsing', 'failed' then metadata['_stage'] || 'parsing'
+    when 'ready' then 'done'
+    end
+  end
+
+  def report_stage!(stage, **attributes)
+    update!(**attributes, heartbeat_at: Time.current, metadata: metadata.merge('_stage' => stage))
+  end
+
+  def processing_steps
+    steps = %w[queued downloading checking]
+    if stored_object.kind == 'package'
+      steps << 'unpacking'
+      steps << 'signing' if channel&.ios? || File.extname(stored_object.filename.to_s).casecmp?('.ipa') || metadata['_ipa']
+    end
+    steps << 'parsing'
+    steps << 'publishing' if stored_object.kind == 'package'
+    steps << 'done'
+  end
+
   def upload_allowed?
     app.present? && channel.present? && user.present? && !app.archived? && Access::AppAccess.allowed?(user, app, action: :upload)
   end

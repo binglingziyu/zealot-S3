@@ -1,8 +1,13 @@
 import { Controller } from "@hotwired/stimulus"
 import { createSHA256, sha256 } from "hash-wasm"
 
+const stages = {
+  queued: "排队中", downloading: "下载中", checking: "校验文件", unpacking: "解包中",
+  signing: "校验签名", parsing: "解析中", publishing: "发布中", done: "已完成"
+}
+
 export default class extends Controller {
-  static targets = ["file", "progress", "status", "submit", "cancel", "retry"]
+  static targets = ["file", "progress", "status", "steps", "submit", "cancel", "retry"]
   static values = { kind: String }
 
   disconnect() {
@@ -29,6 +34,10 @@ export default class extends Controller {
     if (!file) return
     this.busy = true
     this.stopped = false
+    this.stepsTarget.hidden = true
+    this.stepsTarget.replaceChildren()
+    this.progressTarget.hidden = false
+    this.progressTarget.value = 0
     this.abort = new AbortController()
     this.submitTarget.disabled = true
     this.retryTarget.hidden = true
@@ -103,23 +112,48 @@ export default class extends Controller {
     }
   }
 
+  showSteps(session) {
+    const { steps, stage, state } = session
+    if (!steps?.includes(stage)) return
+    const current = steps.indexOf(stage)
+    this.progressTarget.hidden = true
+    this.stepsTarget.hidden = false
+    this.stepsTarget.replaceChildren(...steps.map((key, index) => {
+      const item = document.createElement("li")
+      const finished = index < current || state === "ready"
+      const active = index === current && !finished
+      const failed = active && state === "failed"
+      const style = failed ? "bg-error text-error-content" : active ? "bg-primary text-primary-content" :
+        finished ? "bg-success/10 text-success" : "bg-base-200 text-base-content/70"
+      item.className = "rounded-lg px-2 py-1 " + style
+      if (active) item.setAttribute("aria-current", "step")
+      const label = active ? stages[key] : stages[key].replace(/中$/, "")
+      item.textContent = (finished ? "✓ " : failed ? "× " : (index + 1) + " ") + label
+      return item
+    }))
+  }
+
   async waitForResult(session) {
     this.cancelTarget.hidden = true
     while (!this.stopped) {
       this.session = session
+      this.showSteps(session)
       if (session.state === "ready") {
         this.progressTarget.value = 100
-        this.statusTarget.textContent = "解析完成。"
+        this.statusTarget.textContent = "已完成，正在打开详情…"
+        await new Promise(resolve => setTimeout(resolve, 600))
+        if (this.stopped) return
         window.location.assign(session.result_path)
         return
       }
       if (session.state === "failed") {
-        this.retryTarget.hidden = false
-        throw new Error(`解析失败：${session.error}`)
+        this.retryTarget.hidden = Boolean(session.replace_file)
+        this.statusTarget.textContent = (stages[session.stage] || "解析").replace(/中$/, "") + "失败：" + session.error
+        return
       }
       if (["cancelled", "expired"].includes(session.state)) throw new Error(`上传状态：${session.state}`)
-      this.statusTarget.textContent = "解包中，可以关闭窗口"
-      await new Promise(resolve => setTimeout(resolve, 2000))
+      this.statusTarget.textContent = (stages[session.stage] || "解包中") + "，可以关闭窗口"
+      await new Promise(resolve => setTimeout(resolve, 1000))
       if (!this.stopped) session = await this.api(`/${session.id}`)
     }
   }
@@ -141,6 +175,7 @@ export default class extends Controller {
     try {
       if (this.session) await this.api(`/${this.session.id}`, "DELETE")
       if (this.storageKey) localStorage.removeItem(this.storageKey)
+      this.stepsTarget.hidden = true
       this.statusTarget.textContent = "上传已取消。"
       this.cancelTarget.hidden = true
     } catch (error) { this.statusTarget.textContent = `取消失败：${error.message}` }

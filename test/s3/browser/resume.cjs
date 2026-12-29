@@ -25,7 +25,7 @@ const fs=require('fs');
  fault=false;
  await page.locator('[data-direct-upload-target=submit]').click();
  const session = await (await completed).json();
- await page.getByText('解包中，可以关闭窗口', {exact:true}).waitFor();
+ await page.locator('[data-direct-upload-target=status]').filter({hasText: '可以关闭窗口'}).waitFor();
  const context = page.context();
  await page.close();
  const deadline = Date.now() + 180000;

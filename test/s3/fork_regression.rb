@@ -9,7 +9,7 @@ raise 'External jobs required' unless GoodJob.configuration.execution_mode == :e
 %w[foundation management_api management_ui private_routes app_creation_access service_accounts
    legacy_parse_access public_share webhook_access debug_file_empty_state web_hook_delivery
    remote_backup concurrent_storage reconciliation object_migration local_download
-   parser_isolation public_download].each { |name| require_relative name }
+   parser_isolation public_download ipa_validation].each { |name| require_relative name }
 
 # Several suites subclass MultipartTest for fixtures. Execute each inherited test
 # only once, in its original class, and keep the server-dependent cases separate.

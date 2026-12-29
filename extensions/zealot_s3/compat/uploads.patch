@@ -670,3 +670,27 @@ index ac1b97b85..a3e18406e 100644
      sync_apple_devices: {
        cron: '0 0 * * *',
        class: 'SyncAppleDevicesJob',
+diff --git a/app/services/release_upload_service.rb b/app/services/release_upload_service.rb
+index cf9b06f71..09173e728 100644
+--- a/app/services/release_upload_service.rb
++++ b/app/services/release_upload_service.rb
+@@ -31,6 +31,10 @@ class ReleaseUploadService
+     end
+ 
+     parser = resolve_parser
++    if @file
++      name = @file.respond_to?(:original_filename) ? @file.original_filename : @file.path
++      Uploads::IpaVerifier.check!(@file.path, filename: name, channel: @channel, parser: parser)
++    end
+     if parser && @channel.bundle_id.present? && @channel.bundle_id != '*'
+       unless @channel.bundle_id_matched?(parser.bundle_id)
+         message = I18n.t('releases.messages.errors.bundle_id_not_matched',
+@@ -48,6 +52,8 @@ class ReleaseUploadService
+     trigger_post_upload_actions(release, parser)
+ 
+     Result.success(release)
++  rescue Uploads::IpaVerifier::Rejected, Uploads::IpaVerifier::Unavailable => e
++    Result.failure(:invalid_ipa, e.message)
+   rescue ActiveRecord::RecordInvalid => e
+     Result.failure(:validation_failed, e.record.errors.full_messages.join(', '), release: release)
+   rescue => e

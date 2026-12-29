@@ -58,6 +58,8 @@ module UploadSessionActions
     value = @upload.reload
     render json: { id: value.id, state: value.state, part_size: value.part_size, byte_size: value.expected_size,
       expires_at: value.expires_at, error: value.error_message,
+      stage: value.processing_stage, steps: value.processing_stage && value.processing_steps,
+      replace_file: value.state_failed? && Uploads::IpaVerifier.rejected?(value.error_message),
       release_id: value.release_id, debug_file_id: value.debug_file_id,
       app_id: value.app_id,
       qrcode_url: value.state_ready? ? value.release&.qrcode_url : nil,

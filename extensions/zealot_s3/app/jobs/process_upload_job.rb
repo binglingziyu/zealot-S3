@@ -53,17 +53,18 @@ class ProcessUploadJob < ApplicationJob
       return unless %w[uploaded verifying parsing failed].include?(session.state)
       raise Pundit::NotAuthorizedError, 'Upload permission was revoked' unless session.upload_allowed?
       raise ArgumentError, 'Object is no longer available' if session.stored_object.state_deleted? || session.stored_object.state_purged?
-      session.update!(state: 'verifying', attempts: session.attempts + 1, heartbeat_at: Time.current, error_message: nil)
+      session.report_stage!('downloading', state: 'verifying', attempts: session.attempts + 1, error_message: nil)
       File.write(claim_path, session.attempts.to_s, mode: 'w', perm: 0o600) if claim_path
     end
     object = session.stored_object
     object.with_local_file(expected_size: session.expected_size) do |path|
+      session.report_stage!('checking')
       raise ArgumentError, 'Object size changed' unless File.size(path) == session.expected_size
       sha256 = Digest::SHA256.file(path).hexdigest
       raise ArgumentError, 'SHA256 mismatch' if session.expected_sha256 && session.expected_sha256 != sha256
       Uploads::ArchiveGuard.check!(path)
       object.update!(sha256: sha256, byte_size: File.size(path))
-      session.update!(state: 'parsing', heartbeat_at: Time.current)
+      session.report_stage!(object.kind == 'package' ? 'unpacking' : 'parsing', state: 'parsing')
       if object.kind == 'package'
         publish_package(session, object, path)
       else
@@ -72,7 +73,11 @@ class ProcessUploadJob < ApplicationJob
     end
   rescue StandardError => error
     if session&.persisted? && !session.reload.state_ready?
-      session.update_columns(state: 'failed', error_message: "#{error.class.name}: #{error.message}".truncate(1000), heartbeat_at: Time.current, updated_at: Time.current)
+      message = case error
+                when Uploads::IpaVerifier::Rejected, Uploads::IpaVerifier::Unavailable then error.message
+                else "#{error.class.name}: #{error.message}"
+                end
+      session.update_columns(state: 'failed', error_message: message.truncate(1000), heartbeat_at: Time.current, updated_at: Time.current)
     end
     Rails.logger.warn("Direct upload #{id} failed: #{error.class.name}")
   end
@@ -84,17 +89,23 @@ class ProcessUploadJob < ApplicationJob
       raise unless %w[linux windows].include?(session.channel.device_type)
       nil
     end
+    Uploads::IpaVerifier.check!(path, filename: object.filename, channel: session.channel, parser: parser) do
+      session.metadata['_ipa'] = true
+      session.report_stage!('signing')
+    end
+    session.report_stage!('parsing')
+    release = session.channel.releases.new(session.metadata.slice('changelog', 'source', 'branch', 'git_commit', 'ci_url', 'release_type', 'release_version', 'build_version'))
+    release.package_object = object
+    release[:file] = object.filename
+    release.parse_direct!(parser) if parser
+    if parser && %w[android ios].include?(session.channel.device_type) && release.platform.downcase != session.channel.device_type
+      raise ArgumentError, 'Package platform does not match the channel'
+    end
+    session.report_stage!('publishing')
     session.with_lock do
       raise Pundit::NotAuthorizedError unless session.upload_allowed?
       return if session.release_id
       session.channel.lock!
-      release = session.channel.releases.new(session.metadata.slice('changelog', 'source', 'branch', 'git_commit', 'ci_url', 'release_type', 'release_version', 'build_version'))
-      release.package_object = object
-      release[:file] = object.filename
-      release.parse_direct!(parser) if parser
-      if parser && %w[android ios].include?(session.channel.device_type) && release.platform.downcase != session.channel.device_type
-        raise ArgumentError, 'Package platform does not match the channel'
-      end
       object.update!(state: 'ready')
       release.save!
       TeardownService.new(path, release: release, user: session.user).call(parser: parser) if parser

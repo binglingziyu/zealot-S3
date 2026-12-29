@@ -25,6 +25,7 @@
     </div>
   <% end %>
   <progress class="d-progress d-progress-primary w-full mb-2" max="100" value="0" data-direct-upload-target="progress" aria-label="Upload progress"></progress>
+  <ol class="flex flex-wrap gap-2 my-3 text-sm" data-direct-upload-target="steps" aria-label="后台处理进度" hidden></ol>
   <p data-direct-upload-target="status" role="status" aria-live="polite">选择文件后开始上传。</p>
   <button type="submit" class="d-btn d-btn-primary" data-direct-upload-target="submit">上传 / 继续</button>
   <button type="button" class="d-btn d-btn-outline ms-2" data-direct-upload-target="cancel" data-action="direct-upload#cancel" hidden>取消上传</button>

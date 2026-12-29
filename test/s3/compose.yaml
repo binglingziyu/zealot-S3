@@ -27,9 +27,11 @@ services:
     entrypoint: []
     env_file: test.env
     environment:
+      ZEALOT_IPA_QUEUE: /ipa-queue
       ZEALOT_ALLOW_HTTP_STORAGE: 'true'
       ZEALOT_JOB_EXECUTION_MODE: external
       ZEALOT_ENABLE_CRON: 'false'
     volumes:
+      - ../../tmp/ipa-queue:/ipa-queue
       - ../../test:/app/test:ro
       - ../../clients:/app/clients:ro
