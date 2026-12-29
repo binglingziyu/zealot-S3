@@ -680,3 +680,72 @@ index cbbbc72a9..74e344ed9 100644
 +- if policy(@app).edit?
 +  = turbo_stream.replace dom_id(@scheme, :install_link), partial: 'apps/install_link', locals: { app: @app, scheme: @scheme }
  = turbo_stream.append :notifications, partial: 'layouts/notifications'
+diff --git a/app/frontend/javascript/controllers/release_download_controller.js b/app/frontend/javascript/controllers/release_download_controller.js
+index 6b46ede22..af27485a1 100644
+--- a/app/frontend/javascript/controllers/release_download_controller.js
++++ b/app/frontend/javascript/controllers/release_download_controller.js
+@@ -25,6 +25,11 @@ export default class extends Controller {
+   }
+ 
+   connect() {
++    // A Turbo snapshot may have been cached during the install timeout.
++    if (this.hasInstallButtonTarget && this.installButtonTarget.hasAttribute("aria-busy")) {
++      this.enableRetry(this.installButtonTarget)
++    }
++
+     if (isiOS()) {
+       this.showInstallButton()
+       this.hideDownloadButton()
+@@ -33,12 +38,25 @@ export default class extends Controller {
+     }
+   }
+ 
++  enableRetry(button) {
++    button.innerHTML = this.installedValue
++    button.disabled = false
++    button.removeAttribute("aria-busy")
++  }
++
+   install(event) {
+-    this.renderLoading(event.target)
++    const button = event.currentTarget
++    if (button.disabled) return
+ 
+-    const link = this.installUrlValue
+-    console.debug("install url", link)
+-    window.location.href = link
++    button.disabled = true
++    button.setAttribute("aria-busy", "true")
++    button.innerHTML = this.installingValue
++    this.retryTimer = setTimeout(() => {
++      this.enableRetry(button)
++      this.installIssueTarget.classList.remove("hidden")
++    }, LOADING_TIMEOUT)
++
++    window.location.href = this.installUrlValue
+   }
+ 
+   showCertExpired() {
+@@ -49,11 +67,8 @@ export default class extends Controller {
+     turboStream("/modals/install-issue")
+   }
+ 
+-  async renderLoading(target) {
+-    target.innerHTML = this.installingValue
+-    await this.sleep(LOADING_TIMEOUT)
+-    target.innerHTML = this.installedValue
+-    this.installIssueTarget.classList.remove("hidden")
++  disconnect() {
++    clearTimeout(this.retryTimer)
+   }
+ 
+   showInstallButton() {
+@@ -67,8 +82,4 @@ export default class extends Controller {
+       this.downloadButtonTarget.classList.add("hidden")
+     }
+   }
+-
+-  sleep(ms) {
+-    return new Promise((resolve) => setTimeout(resolve, ms))
+-  }
+ }
