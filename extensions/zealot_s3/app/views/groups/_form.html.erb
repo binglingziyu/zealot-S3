@@ -7,5 +7,5 @@
       <%= form.collection_select :storage_profile_id, Storage::Selection.for_group(current_user, @group).order(:name), :id, :name, { include_blank: '使用系统默认存储' }, class: 'd-select w-full', aria: { describedby: 'group-storage-help' } %>
       <div id="group-storage-help" class="text-sm opacity-70">应用可以单独选择存储。修改此项仅影响之后的新上传，已有版本仍保留原存储位置。</div>
     </div>
-  </div><div class="card-footer flex gap-2"><%= form.submit '保存分组', class: 'd-btn d-btn-primary' %><%= link_to '取消', groups_path, class: 'd-btn d-btn-outline' %></div></div>
+  </div><div class="flex flex-wrap gap-2 px-6 pb-5"><%= form.submit '保存分组', class: 'd-btn d-btn-primary' %><%= link_to '取消', groups_path, class: 'd-btn d-btn-outline' %></div></div>
 <% end %>

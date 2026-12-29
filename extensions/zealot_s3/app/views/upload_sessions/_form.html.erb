@@ -1,15 +1,20 @@
 <form data-controller="direct-upload" data-action="submit->direct-upload#start" data-direct-upload-kind-value="<%= kind %>">
   <div class="mb-3">
     <label for="direct-channel" class="d-label block mb-1">渠道 / Channel</label>
-    <select id="direct-channel" name="channel_key" class="d-select w-full" required>
+    <% if channels.size == 1 %>
+      <div class="wrap-anywhere md:hidden"><%= [channels.first.app.name, channels.first.scheme.name, channels.first.name].join(" / ") %></div>
+    <% end %>
+    <select id="direct-channel" data-direct-upload-target="channel" data-action="change->direct-upload#showSelection" name="channel_key" class="d-select w-full <%= "max-md:hidden" if channels.size == 1 %>" required>
       <% channels.each do |channel| %>
         <option value="<%= channel.key %>"><%= "#{channel.app.name} / #{channel.scheme.name} / #{channel.name}" %></option>
       <% end %>
     </select>
+    <div class="mt-1 text-sm opacity-70 wrap-anywhere" data-direct-upload-target="selection" hidden></div>
   </div>
   <div class="mb-3">
     <label for="direct-file" class="d-label block mb-1"><%= kind == 'debug' ? '调试文件 / Debug archive' : '安装包 / Package' %></label>
-    <input id="direct-file" type="file" class="d-file-input w-full" data-direct-upload-target="file" required>
+    <input id="direct-file" data-action="change->direct-upload#showSelection" type="file" class="d-file-input w-full" data-direct-upload-target="file" required>
+    <div class="mt-1 text-sm wrap-anywhere" data-direct-upload-target="filename" hidden></div>
     <div class="text-sm opacity-70">文件直接上传到对象存储。网络中断后，重新选择同一文件可继续上传。</div>
   </div>
   <% %w[release_version build_version].each do |field| %>

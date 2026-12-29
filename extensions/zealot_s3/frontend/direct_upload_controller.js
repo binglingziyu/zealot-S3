@@ -7,10 +7,32 @@ const stages = {
 }
 
 export default class extends Controller {
-  static targets = ["file", "progress", "status", "steps", "submit", "cancel", "retry"]
+  static targets = ["channel", "selection", "filename", "file", "progress", "status", "steps", "submit", "cancel", "retry"]
   static values = { kind: String }
 
+  connect() {
+    this.showSelection()
+    this.resizeObserver = new ResizeObserver(() => this.showSelection())
+    this.resizeObserver.observe(this.channelTarget)
+    this.resizeObserver.observe(this.fileTarget)
+  }
+
+  showSelection() {
+    const select = this.channelTarget
+    const text = select.selectedOptions[0]?.textContent || ""
+    const canvas = document.createElement("canvas").getContext("2d")
+    const style = getComputedStyle(select)
+    canvas.font = style.fontSize + " " + style.fontFamily
+    const available = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    this.selectionTarget.hidden = !select.clientWidth || canvas.measureText(text).width <= available
+    this.selectionTarget.textContent = text
+    const name = this.fileTarget.files[0]?.name || ""
+    this.filenameTarget.hidden = !name || canvas.measureText(name).width <= this.fileTarget.clientWidth - 130
+    this.filenameTarget.textContent = name
+  }
+
   disconnect() {
+    this.resizeObserver?.disconnect()
     this.stopped = true
     this.abort?.abort()
   }

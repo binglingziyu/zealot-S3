@@ -3,9 +3,9 @@
 
 - if policy(@app).edit?
   .card.mb-4
-    .card-header
+    .card-header class="flex-wrap gap-2"
       h2.card-title = t('install_links.unified')
-      .card-tools.flex.flex-wrap.gap-2
+      .card-tools.flex.flex-wrap.gap-2 class="max-md:w-full"
         - if @app.group && policy(@app.group).members?
           = link_to '分组授权', group_path(@app.group, anchor: 'members'), class: 'd-btn d-btn-sm d-btn-outline'
         - unless @app.archived?
