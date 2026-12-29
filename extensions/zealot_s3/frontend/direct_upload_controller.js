@@ -3,7 +3,7 @@ import { createSHA256, sha256 } from "hash-wasm"
 
 const stages = {
   queued: "排队中", downloading: "下载中", checking: "校验文件", unpacking: "解包中",
-  signing: "校验签名", parsing: "解析中", publishing: "发布中", done: "已完成"
+  ipa_check: "检查 IPA", parsing: "解析中", publishing: "发布中", done: "已完成"
 }
 
 export default class extends Controller {

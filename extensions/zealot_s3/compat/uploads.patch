@@ -689,7 +689,7 @@ index cf9b06f71..09173e728 100644
      trigger_post_upload_actions(release, parser)
  
      Result.success(release)
-+  rescue Uploads::IpaVerifier::Rejected, Uploads::IpaVerifier::Unavailable => e
++  rescue Uploads::IpaVerifier::Rejected => e
 +    Result.failure(:invalid_ipa, e.message)
    rescue ActiveRecord::RecordInvalid => e
      Result.failure(:validation_failed, e.record.errors.full_messages.join(', '), release: release)

@@ -12,12 +12,17 @@ class IpaValidationTest < MultipartTest
 
   def test_ipa_rejections_prevent_api_and_direct_publication
     @channel.update!(device_type: 'ios', bundle_id: '*')
-    { '._Info.plist' => 'macOS', 'unsigned-file.txt' => '签名验证失败' }.each do |filename, message|
+    { '._Info.plist' => 'macOS', '_CodeSignature/CodeResources' => '缺少签名资源清单' }.each do |filename, message|
       Dir.mktmpdir do |dir|
         path = File.join(dir, 'sample.ipa')
         FileUtils.cp(File.join(__dir__, 'fixtures/iphone.ipa'), path)
         Zip::File.open(path) do |zip|
-          zip.get_output_stream("Payload/AppInfoDemo.app/#{filename}") { |io| io.write('test') }
+          name = "Payload/AppInfoDemo.app/#{filename}"
+          if filename.start_with?('._')
+            zip.get_output_stream(name) { |io| io.write('test') }
+          else
+            zip.remove(name)
+          end
         end
         client = ActionDispatch::Integration::Session.new(Rails.application)
         client.host! ENV.fetch('ZEALOT_DOMAIN')
@@ -37,7 +42,7 @@ class IpaValidationTest < MultipartTest
         assert_equal 'queued', upload.reload.processing_stage
         ProcessUploadJob.perform_now(upload.id)
         assert_equal 'failed', upload.reload.state
-        assert_equal 'signing', upload.processing_stage
+        assert_equal 'ipa_check', upload.processing_stage
         assert_includes upload.error_message, message
         assert_nil upload.release_id
         assert_empty @channel.releases.reload
@@ -45,12 +50,21 @@ class IpaValidationTest < MultipartTest
     end
   end
 
-  def test_ipa_missing_verifier_does_not_publish
-    previous = ENV.delete('ZEALOT_IPA_QUEUE')
-    assert_raises(Uploads::IpaVerifier::Unavailable) do
-      Uploads::IpaVerifier.new.verify!(File.join(__dir__, 'fixtures/iphone.ipa'))
+  def test_ipa_in_linux_container
+    assert Uploads::IpaVerifier.new.verify!(File.join(__dir__, 'fixtures/iphone.ipa'))
+  end
+
+  def test_corrupt_payload
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'corrupt.ipa')
+      Zip::File.open(path, create: true) do |zip|
+        %w[Info.plist _CodeSignature/CodeResources].each do |name|
+          zip.get_output_stream("Payload/Test.app/#{name}", 0o600, nil, nil, Zip::Entry::STORED) { |io| io.write('sample-data') }
+        end
+      end
+      File.binwrite(path, File.binread(path).sub('sample-data', 'broken-data'))
+      error = assert_raises(Uploads::IpaVerifier::Rejected) { Uploads::IpaVerifier.new.verify!(path) }
+      assert_equal Uploads::IpaVerifier::CORRUPT, error.message
     end
-  ensure
-    ENV['ZEALOT_IPA_QUEUE'] = previous
   end
 end

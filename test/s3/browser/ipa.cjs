@@ -13,7 +13,7 @@ const fs = require('fs');
  await Promise.all([page.waitForURL(u=>!u.pathname.includes('sign_in')),page.locator('input[type=submit]').first().click()]);
 
  await page.setViewportSize({width:375,height:860});
- for (const [file, error] of [['metadata.ipa', 'macOS'], ['broken.ipa', '签名验证失败'], ['canonical.ipa', null]]) {
+ for (const [file, error] of [['metadata.ipa', 'macOS'], ['unsigned.ipa', '缺少签名资源清单'], ['canonical.ipa', null]]) {
    await page.goto('http://127.0.0.1:18902' + fixture.ios_path);
    await page.locator('#direct-file').setInputFiles(dir + '/' + file);
    const stepList = page.locator('[data-direct-upload-target=steps]');
@@ -21,7 +21,7 @@ const fs = require('fs');
    await page.locator('[data-direct-upload-target=submit]').click();
    await stepList.waitFor();
    assert((await status.innerText()).includes('可以关闭窗口'));
-   assert((await stepList.innerText()).includes('校验签名'));
+   assert((await stepList.innerText()).includes('检查 IPA'));
    assert(await stepList.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
    if (error) {
      await status.filter({hasText: error}).waitFor({timeout:120000});
@@ -30,7 +30,7 @@ const fs = require('fs');
    } else {
      await status.filter({hasText: '已完成'}).waitFor({timeout:120000});
      await page.waitForURL(u=>/\/releases\/\d+$/.test(u.pathname));
-     console.log('verified IPA published');
+     console.log('IPA published');
    }
  }
  } finally { await browser.close(); }

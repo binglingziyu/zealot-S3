@@ -74,7 +74,7 @@ class ProcessUploadJob < ApplicationJob
   rescue StandardError => error
     if session&.persisted? && !session.reload.state_ready?
       message = case error
-                when Uploads::IpaVerifier::Rejected, Uploads::IpaVerifier::Unavailable then error.message
+                when Uploads::IpaVerifier::Rejected then error.message
                 else "#{error.class.name}: #{error.message}"
                 end
       session.update_columns(state: 'failed', error_message: message.truncate(1000), heartbeat_at: Time.current, updated_at: Time.current)
@@ -91,7 +91,7 @@ class ProcessUploadJob < ApplicationJob
     end
     Uploads::IpaVerifier.check!(path, filename: object.filename, channel: session.channel, parser: parser) do
       session.metadata['_ipa'] = true
-      session.report_stage!('signing')
+      session.report_stage!('ipa_check')
     end
     session.report_stage!('parsing')
     release = session.channel.releases.new(session.metadata.slice('changelog', 'source', 'branch', 'git_commit', 'ci_url', 'release_type', 'release_version', 'build_version'))

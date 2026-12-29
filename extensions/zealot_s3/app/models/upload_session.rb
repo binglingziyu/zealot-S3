@@ -35,7 +35,7 @@ class UploadSession < ApplicationRecord
     steps = %w[queued downloading checking]
     if stored_object.kind == 'package'
       steps << 'unpacking'
-      steps << 'signing' if channel&.ios? || File.extname(stored_object.filename.to_s).casecmp?('.ipa') || metadata['_ipa']
+      steps << 'ipa_check' if channel&.ios? || File.extname(stored_object.filename.to_s).casecmp?('.ipa') || metadata['_ipa']
     end
     steps << 'parsing'
     steps << 'publishing' if stored_object.kind == 'package'
