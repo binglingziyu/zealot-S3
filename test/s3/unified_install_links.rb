@@ -256,6 +256,50 @@ class UnifiedInstallLinksTest < Minitest::Test
     assert_includes response.body, "/install_links/#{@scheme.install_code}/channels/#{@ios.id}"
   end
 
+  def test_custom_management_links_and_group_grants
+    @scheme.update!(install_alias: "entry-#{@tag}")
+    login_as(@user, scope: :user)
+    body = get("/apps/#{@app.id}").body
+    assert_includes body, '设置链接与下载权限'
+    assert_includes body, "/#{@scheme.install_alias}"
+    assert_includes body, "/#{@scheme.install_code}"
+    assert_includes body, "/groups/#{@group.id}#members"
+    refute_includes body, 'OSS 管理'
+    assert_includes get('/groups').body, '成员授权'
+    member = User.create!(username: "member-#{@tag}", email: "member-#{@tag}@test.invalid",
+                          password: SecureRandom.hex(20), role: :member, confirmed_at: Time.current)
+    token = Nokogiri::HTML(get("/groups/#{@group.id}").body).at_css('meta[name="csrf-token"]')['content']
+    refute Access::AppAccess.allowed?(member, @app)
+    @browser.post("/groups/#{@group.id}/add_member", params: {
+      authenticity_token: token, email: member.email, role: 'viewer'
+    })
+    assert_equal 302, @browser.response.status
+    assert Access::AppAccess.allowed?(member.reload, @app)
+    assignment = @group.group_memberships.find_by!(user: member)
+    @browser.delete("/groups/#{@group.id}/members/#{assignment.id}", params: { authenticity_token: token })
+    assert_equal 302, @browser.response.status
+    refute Access::AppAccess.allowed?(member.reload, @app)
+  end
+
+  def test_admin_can_reach_storage_and_save_oss_profile
+    login_as(User.find_by!(email: ENV.fetch('ZEALOT_ADMIN_EMAIL')), scope: :user)
+    body = get('/admin/users').body
+    assert_includes body, '应用分组与授权'
+    assert_includes body, '对象存储（S3 / OSS）'
+    assert_includes get("/apps/#{@app.id}").body, 'OSS 管理'
+    body = get('/storage_profiles/new').body
+    assert_includes body, '阿里云 OSS'
+    token = Nokogiri::HTML(body).at_css('meta[name="csrf-token"]')['content']
+    @browser.post('/storage_profiles', params: { authenticity_token: token, storage_profile: {
+      name: "oss-#{@tag}", provider: 'oss', bucket: 'test-bucket', region: 'cn-hangzhou',
+      endpoint: 'https://oss-cn-hangzhou.aliyuncs.com', access_key_id: 'test', secret_access_key: 'test'
+    } })
+    assert_equal 302, @browser.response.status
+    profile = StorageProfile.find_by!(name: "oss-#{@tag}")
+    assert_equal 'oss', profile.provider
+    assert_includes get('/storage_profiles').body, "/storage_profiles/#{profile.id}/edit"
+  end
+
   def test_group_admin_can_save_settings_and_sees_validation_errors
     login_as(@user, scope: :user)
     @browser.get("/apps/#{@app.id}/schemes/#{@scheme.id}/edit")

@@ -10,6 +10,6 @@
 
 - if user_signed_in?
   = sidebar_link_to 'fa-solid fa-bug', debug_files_path, text: t('debug_files.title')
-  = sidebar_link_to 'fa-solid fa-users', groups_path, text: '应用分组'
+  = sidebar_link_to 'fa-solid fa-users', groups_path, text: '应用分组与授权'
   - if current_user.admin?
-    = sidebar_link_to 'fa-solid fa-database', storage_profiles_path, text: '对象存储'
+    = sidebar_link_to 'fa-solid fa-database', storage_profiles_path, text: '对象存储（S3 / OSS）'

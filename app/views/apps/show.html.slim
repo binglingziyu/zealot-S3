@@ -20,6 +20,23 @@
 - if current_user&.admin? && !@app.archived?
   == render 'apps/package_migration', migration: Storage::PackageMigration.new(@app)
 
+- if policy(@app).edit?
+  .card.mb-4
+    .card-header
+      h2.card-title = t('install_links.unified')
+      .card-tools.flex.flex-wrap.gap-2
+        - if @app.group && policy(@app.group).members?
+          = link_to '分组授权', group_path(@app.group, anchor: 'members'), class: 'd-btn d-btn-sm d-btn-outline'
+        - unless @app.archived?
+          = link_to '分组与存储设置', edit_app_path(@app), class: 'd-btn d-btn-sm d-btn-outline', data: { turbo_frame: :modal }
+        - if current_user.admin?
+          = link_to 'OSS 管理', storage_profiles_path, class: 'd-btn d-btn-sm d-btn-outline'
+    .card-body
+      - @schemes.each do |scheme|
+        == render 'apps/install_link', scheme: scheme, app: @app
+      - if @schemes.empty?
+        = link_to t('apps.sidebar.schemes'), app_schemes_path(@app), class: 'd-link'
+
 = turbo_frame_tag @app do
   .grid class="gap-4 grid-cols-1 md:grid-cols-12"
     div class="md:col-span-8"

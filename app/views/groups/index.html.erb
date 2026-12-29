@@ -8,6 +8,12 @@
   <% @groups.each do |group| %>
     <div class="col-span-12 md:col-span-6 xl:col-span-4"><div class="d-card bg-base-100 shadow-sm h-full"><div class="d-card-body">
       <h2 class="text-lg font-semibold"><%= link_to group.name, group_path(group) %></h2>
+      <% if policy(group).members? %>
+        <div class="flex flex-wrap gap-2">
+          <%= link_to '成员授权', group_path(group, anchor: 'members'), class: 'd-btn d-btn-sm d-btn-primary' %>
+          <%= link_to '分组存储设置', edit_group_path(group), class: 'd-btn d-btn-sm d-btn-outline' %>
+        </div>
+      <% end %>
       <p class="opacity-70"><%= group.description.presence || '暂无分组说明' %></p>
       <p class="mb-0"><%= policy_scope(App).where(group: group).count %> 个可见应用</p>
     </div></div></div>

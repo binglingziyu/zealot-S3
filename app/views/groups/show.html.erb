@@ -5,7 +5,7 @@
   <% if @apps.empty? %><p class="mb-0">此分组暂无你可访问的应用。</p><% else %><ul class="list-group list-group-flush"><% @apps.each do |app| %><li class="list-group-item flex justify-between gap-2"><%= link_to app.name, app_path(app) %><span class="opacity-70"><%= app.inherit_group_permissions? ? '继承分组成员权限' : '仅应用单独授权' %></span></li><% end %></ul><% end %>
 </div></div>
 <% if policy(@group).members? %>
-  <div class="d-card bg-base-100 shadow-sm mb-4"><div class="card-header"><h2 class="text-lg font-semibold mb-0">成员权限</h2></div><div class="d-card-body">
+  <div id="members" class="d-card bg-base-100 shadow-sm mb-4"><div class="card-header"><h2 class="text-lg font-semibold mb-0">成员权限</h2></div><div class="d-card-body">
     <p class="opacity-70">分组授权对启用了权限继承的应用生效。移除成员不会移除其已有的应用直接授权。</p>
     <div class="overflow-x-auto"><table class="d-table align-middle"><caption>此分组的成员和角色</caption><thead><tr><th scope="col">成员</th><th scope="col">角色</th><th scope="col">操作</th></tr></thead><tbody>
       <% @memberships.each do |membership| %><tr><td><%= membership.user.username %><br><span class="opacity-70"><%= membership.user.email %></span></td><td><%= { 'viewer' => '查看者', 'developer' => '开发者', 'admin' => '分组管理员' }[membership.role] %></td><td><%= button_to '移除授权', remove_member_group_path(@group, membership_id: membership.id), method: :delete, class: 'd-btn d-btn-outline d-btn-error', form: { data: { turbo_confirm: '移除此成员的分组授权？' } } %></td></tr><% end %>

@@ -1,0 +1,13 @@
+div id=dom_id(scheme, :install_link) class="flex flex-wrap items-center justify-between gap-2 py-2"
+  .min-w-0
+    .flex.flex-wrap.items-center.gap-2
+      strong = scheme.name
+      span.d-badge.d-badge-outline = t("install_links.access_modes.#{scheme.install_access}")
+    = link_to public_install_url(scheme.preferred_install_path), public_install_path(scheme.preferred_install_path), class: 'd-link break-all', target: '_blank', rel: 'noopener', data: { turbo: false }
+    - if scheme.install_alias.present?
+      .text-sm
+        = t('install_links.short_link')
+        |  ·
+        = link_to public_install_url(scheme.install_code), public_install_path(scheme.install_code), class: 'd-link break-all', target: '_blank', rel: 'noopener', data: { turbo: false }
+  - unless app.archived?
+    = link_to '设置链接与下载权限', edit_app_scheme_path(app, scheme), class: 'd-btn d-btn-sm d-btn-primary', data: { turbo_frame: :modal }

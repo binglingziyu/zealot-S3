@@ -11,9 +11,7 @@
   .card-body class="p-0"
     - if policy(app).edit?
       .p-4
-        .font-semibold = t('install_links.unified')
-        .text-sm.opacity-70 = t("install_links.access_modes.#{scheme.install_access}")
-        = link_to public_install_url(scheme.preferred_install_path), public_install_path(scheme.preferred_install_path), class: 'd-link break-all', target: '_blank', rel: 'noopener', data: { turbo: false }
+        == render 'apps/install_link', scheme: scheme, app: app
     ui id="#{dom_id(scheme)}_channels" class="d-list"
       - if scheme.channels.count.positive?
         - scheme.channels.each do |channel|
