@@ -616,6 +616,20 @@ index d6a050b92..d125a1297 100644
        tr
          td class="font-bold opacity-60" = t('channels.show.match_rule', value: channel.bundle_id == '*' ? t('channels.show.wildmatch') : '')
          td class="break-all" = channel.bundle_id
+@@ -27,8 +35,10 @@
+       tr
+         td class="font-bold opacity-60" = t("channels.show.download_filename_type")
+-        td 
+-          span class="d-tooltip d-tooltip-right" data-tip=t("channels.show.download_filename_type_item.#{channel.download_filename_type}") 
+-            = channel.download_filename_type
++        td class="wrap-anywhere"
++          - rule_hint = t("channels.show.download_filename_type_item.#{channel.download_filename_type}")
++          span class="lg:d-tooltip" data-tip=rule_hint
++            = channel.download_filename_type
++          div class="mt-1 text-xs opacity-70 lg:hidden" = rule_hint
+       tr
+         td class="font-bold opacity-60" = t('channels.show.channel_key')
+         td class="break-all" = channel.key
 diff --git a/app/views/releases/install/show.html.erb b/app/views/releases/install/show.html.erb
 index 126aa6d08..6295d5230 100644
 --- a/app/views/releases/install/show.html.erb

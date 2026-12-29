@@ -1,0 +1,50 @@
+/* Keep long configuration values readable inside each settings card. */
+turbo-frame[id^="setting_"] :is(pre, dd, dt) {
+  overflow-wrap: anywhere;
+}
+
+turbo-frame[id^="setting_"] pre {
+  white-space: pre-wrap;
+}
+
+.app-detail .action-buttons {
+  flex-wrap: wrap;
+}
+
+.app-detail .action-buttons > .d-btn {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--size, 3rem);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A time or architecture tooltip may be much wider than the last item on its row. */
+@media (width < 64rem) {
+  .app-detail .card-body > .flex.flex-wrap {
+    position: relative;
+  }
+
+  .app-detail .card-body > .flex.flex-wrap > .d-tooltip {
+    position: static;
+    overflow-wrap: anywhere;
+  }
+
+  .app-detail .card-body > .flex.flex-wrap > .d-tooltip::before {
+    max-width: 100%;
+  }
+
+  .app-detail .card-body > .flex.flex-wrap > .d-tooltip::after {
+    display: none;
+  }
+}
+
+/* The timeline moves its timestamp to the right edge one breakpoint
+   before the desktop tooltip direction takes over. */
+@media (40rem <= width < 48rem) {
+  .d-tooltip-top.sm\:ml-auto[data-tip]::before {
+    left: auto;
+    right: 0;
+    --tt-trans: 0%;
+  }
+}

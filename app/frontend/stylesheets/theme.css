@@ -1,6 +1,7 @@
 @import "~fontawesome/css/all.min.css";
 @import "tailwindcss";
 @import "../../../extensions/zealot_s3/frontend/qrcode.css";
+@import "../../../extensions/zealot_s3/frontend/responsive.css";
 
 @plugin "daisyui" {
   themes: all;
